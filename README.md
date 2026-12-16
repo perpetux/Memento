@@ -298,4 +298,4 @@ La sezione Carte propone il logo del negozio mentre scrivi il nome. I loghi in `
 
 ## Licenza
 
-Tutti i diritti riservati — vedi [LICENSE](LICENSE). Il codice si può leggere; per copiarlo, modificarlo o ridistribuirlo serve il permesso scritto. Le versioni pubblicate fino al 16 dicembre 2026 restano con la licenza MIT.
+Tutti i diritti riservati — vedi [LICENSE](LICENSE). Il codice si può leggere; per copiarlo, modificarlo o ridistribuirlo serve il permesso scritto.
