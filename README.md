@@ -5,7 +5,7 @@ Spazio personale per idee, progetti, password, carte fedeltà, spese ricorrenti 
 - **sul tuo server**, dentro Docker (computer di casa, NAS, CasaOS): nessun dato lascia la tua macchina;
 - con l'**app Android**, collegata al server oppure con i dati **solo sul telefono**, cifrati, senza bisogno di un server.
 
-Gratuito e open source (licenza MIT). APK nelle **[Release](https://github.com/perpetux/Memento/releases)**.
+Gratuito, codice pubblico (tutti i diritti riservati). APK nelle **[Release](https://github.com/perpetux/Memento/releases)**.
 
 ## Come si presenta
 
@@ -298,4 +298,4 @@ La sezione Carte propone il logo del negozio mentre scrivi il nome. I loghi in `
 
 ## Licenza
 
-Distribuito con licenza MIT — vedi [LICENSE](LICENSE). Puoi usarlo, modificarlo e ridistribuirlo liberamente.
+Tutti i diritti riservati — vedi [LICENSE](LICENSE). Il codice si può leggere; per copiarlo, modificarlo o ridistribuirlo serve il permesso scritto. Le versioni pubblicate fino al 16 dicembre 2026 restano con la licenza MIT.
