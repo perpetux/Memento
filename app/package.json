@@ -1,6 +1,7 @@
 {
   "name": "memento-app",
-  "version": "0.22.1",
+  "version": "0.22.2",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "description": "App Android di Memento (Capacitor): modalita' collegata al server o dati sul telefono.",
   "scripts": {

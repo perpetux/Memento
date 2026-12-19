@@ -365,7 +365,7 @@
       // Ordine: modo "device" (il piu' compatibile), poi la chiave del
       // plugin, poi quella legata all'impronta. Una chiave gia' attiva in un
       // modo (refreshKey dopo il cambio password) resta in quel modo; i
-      // vecchi sblocchi senza "mode" sono del plugin (Xiaomi di Salvo).
+      // vecchi sblocchi senza "mode" sono del plugin (primi telefoni Xiaomi).
       const mode = Bio.settings().unlock ? (Bio.settings().mode || 'plain') : '';
       if (D && D.bioKeySave && (!mode || mode === 'device')) {
         try { await device(); return 'device'; } catch (e) { errs.push(e); }
