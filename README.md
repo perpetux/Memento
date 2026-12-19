@@ -5,7 +5,7 @@ Spazio personale per idee, progetti, password, carte fedeltà, spese ricorrenti 
 - **sul tuo server**, dentro Docker (computer di casa, NAS, CasaOS): nessun dato lascia la tua macchina;
 - con l'**app Android**, collegata al server oppure con i dati **solo sul telefono**, cifrati, senza bisogno di un server.
 
-Gratuito e open source (GPL-3.0). APK nelle **[Release](https://github.com/perpetux/Memento/releases)**.
+Gratuito e open source (GPL-3.0). APK nelle **[Release](https://github.com/perpetux/Memento/releases)** · [Sostieni su Ko-fi](https://ko-fi.com/perpetux)
 
 ## Come si presenta
 
@@ -295,6 +295,11 @@ memento/
 ## Loghi dei negozi
 
 La sezione Carte propone il logo del negozio mentre scrivi il nome. I loghi in `public/brands/` vengono dal dataset "common logos" (© 2025 Vasiliki): selezione e metadati sono distribuiti con licenza CC BY-NC 4.0, con un permesso aggiuntivo per le app di carte fedeltà (testo completo in `public/brands/LICENZA.txt`). I loghi sono mostrati senza modifiche e solo per riconoscere la tessera del negozio; marchi e loghi appartengono ai rispettivi titolari e Memento non è affiliato con loro. Se sei titolare di un marchio e vuoi che il logo venga tolto, apri una segnalazione.
+
+## Sostieni il progetto
+
+Memento è gratuito e resta gratuito. Se vuoi dare una mano con i costi, puoi offrire un caffè su
+[Ko-fi](https://ko-fi.com/perpetux) (anche dall'app: Impostazioni → Sostieni Memento). Pagando non si sblocca niente.
 
 ## Licenza
 
