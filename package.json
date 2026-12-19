@@ -1,6 +1,7 @@
 {
   "name": "memento",
   "version": "1.0.0",
+  "license": "GPL-3.0-or-later",
   "description": "Spazio personale self-hosted: idee, progetti, vault password, account, drive documenti e fascicoli collegati.",
   "main": "server/index.js",
   "scripts": {
