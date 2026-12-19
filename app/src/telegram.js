@@ -280,17 +280,33 @@
       // giorno di margine (i messaggi in arrivo hanno l'ora del server).
       const since = st.since ? st.since - 86400 : Math.floor(Date.now() / 1000) - 90 * 86400;
       const found = [];
+      const add = (m) => {
+        const n = docName(m);
+        if (m.date >= since && (n === ID_FILE || isShareName(n) || /\.memento$/.test(n)) && !found.some((x) => x.chat_id === m.chat_id && x.id === m.id)) found.push(m);
+      };
+      // Chat private con messaggi dall'ultimo controllo: i documenti di
+      // ciascuna (come la scheda File della chat). La ricerca globale qui
+      // sotto resta come aggiunta: con il testo vuoto non sempre risponde.
+      try { await req({ '@type': 'loadChats', chat_list: { '@type': 'chatListMain' }, limit: 100 }); } catch (_) { /* gia' caricate */ }
+      let chatIds = [];
+      try { chatIds = (await req({ '@type': 'getChats', chat_list: { '@type': 'chatListMain' }, limit: 100 })).chat_ids || []; } catch (_) { /* nessuna */ }
+      for (const id of chatIds) {
+        let c;
+        try { c = await req({ '@type': 'getChat', chat_id: id }); } catch (_) { continue; }
+        if (!c || !c.type || c.type['@type'] !== 'chatTypePrivate' || c.type.user_id === me.id) continue;
+        if (c.last_message && c.last_message.date < since) continue;
+        try { (await chatDocs(id, (m) => m.date < since)).forEach(add); } catch (_) { /* chat non leggibile */ }
+      }
       let offset = '';
       for (let i = 0; i < 20; i++) {
-        const r = await req({ '@type': 'searchMessages', chat_list: null, query: '', offset, limit: 100,
+        let r;
+        try {
+          r = await req({ '@type': 'searchMessages', chat_list: null, query: '', offset, limit: 100,
           filter: { '@type': 'searchMessagesFilterDocument' }, chat_type_filter: { '@type': 'searchMessagesChatTypeFilterPrivate' }, min_date: since, max_date: 0 });
+        } catch (_) { break; }
         const list = r.messages || [];
         let old = false;
-        for (const m of list) {
-          if (m.date < since) { old = true; continue; }
-          const n = docName(m);
-          if (n === ID_FILE || isShareName(n) || /\.memento$/.test(n)) found.push(m);
-        }
+        for (const m of list) { if (m.date < since) old = true; else add(m); }
         if (old || !list.length || !r.next_offset) break;
         offset = r.next_offset;
       }
@@ -644,6 +660,7 @@
           paint();
         } }),
       );
+      if (s.error) node.appendChild(ui.el(`<p class="auth-error" style="padding:6px 4px">${esc(s.error)}</p>`));
     };
     S.listeners.add(paint);
     paint();
