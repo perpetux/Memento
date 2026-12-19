@@ -132,12 +132,20 @@
       },
     });
   }
-  async function readDoc(m) {
+  async function readDoc(m, again) {
     const f = m.content.document.document;
     const x = await req({ '@type': 'downloadFile', file_id: f.id, priority: 16, offset: 0, limit: 0, synchronous: true });
     if (!x || !x.local || !x.local.path) throw new Error('Telegram: file');
-    const { testo } = await P().leggiFile({ path: x.local.path });
-    return JSON.parse(testo);
+    try {
+      const { testo } = await P().leggiFile({ path: x.local.path });
+      return JSON.parse(testo);
+    } catch (e) {
+      // Messaggio mandato da qui: TDLib ricorda l'originale nella cache, che
+      // puo' essere stato tolto. Si dimentica la copia locale e si riscarica.
+      if (again || !/mancante/.test(String((e && e.message) || e))) throw e;
+      try { await req({ '@type': 'deleteFile', file_id: f.id }); } catch (_) { /* niente da togliere */ }
+      return readDoc(m, true);
+    }
   }
   const docName = (m) => (m && m.content && m.content['@type'] === 'messageDocument' && m.content.document && m.content.document.file_name) || '';
   const senderId = (m) => (m && m.sender_id && m.sender_id['@type'] === 'messageSenderUser' ? m.sender_id.user_id : 0);

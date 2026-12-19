@@ -61,13 +61,19 @@ public class TelegramPlugin extends Plugin {
         } catch (Exception e) { call.reject(e.getMessage()); }
     }
 
-    /** Testo di un file scaricato da TDLib (solo dentro la cartella dei file di Telegram dell'app). */
+    /**
+     * Testo di un file di TDLib. Solo dalle cartelle di Telegram dell'app: i file scaricati (files/tg-file) e, per i
+     * messaggi mandati da questo telefono, l'originale che TDLib ricorda (cache/tg-invio). File sparito = "mancante".
+     */
     @PluginMethod
     public void leggiFile(PluginCall call) {
         try {
             File f = new File(call.getString("path", "")).getCanonicalFile();
-            File base = new File(getContext().getFilesDir(), "tg-file").getCanonicalFile();
-            if (!f.getPath().startsWith(base.getPath() + File.separator)) throw new Exception("percorso non valido");
+            File[] basi = { new File(getContext().getFilesDir(), "tg-file").getCanonicalFile(), new File(getContext().getCacheDir(), "tg-invio").getCanonicalFile() };
+            boolean ok = false;
+            for (File b : basi) if (f.getPath().startsWith(b.getPath() + File.separator)) ok = true;
+            if (!ok) throw new Exception("percorso non valido");
+            if (!f.isFile()) { call.reject("mancante"); return; }
             JSObject r = new JSObject();
             ByteArrayOutputStream b = new ByteArrayOutputStream();
             try (InputStream in = new FileInputStream(f)) { byte[] buf = new byte[65536]; int n; while ((n = in.read(buf)) > 0) b.write(buf, 0, n); }
