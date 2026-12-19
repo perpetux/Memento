@@ -79,8 +79,11 @@
     if (!N) return;
     clearTimeout(afterChanges.t1); clearTimeout(afterChanges.t2);
     afterChanges.t1 = setTimeout(() => N.Notify.reschedule(be).catch(() => {}), 3000);
-    if (engine) afterChanges.t2 = setTimeout(() => { N.Sync.auto(engine); N.ServerSync.auto(engine); }, 30000);
+    if (engine) afterChanges.t2 = setTimeout(() => { N.Sync.auto(engine); N.ServerSync.auto(engine); tgAuto(engine); }, 30000);
   }
+  // Telegram (solo versione GitHub): copia cifrata e condivisioni.
+  const TG = () => window.MementoTelegram || null;
+  function tgAuto(engine) { const T = TG(); if (T && engine) T.auto(engine); }
   function watch(be, engine) {
     const inner = be.request;
     be.request = async (path, opts = {}) => {
@@ -98,6 +101,7 @@
       }
       const authOk = res.ok && (path === '/auth/login' || path === '/auth/setup');
       if (res.ok && (method !== 'GET' || authOk)) afterChanges(be, engine);
+      if (authOk && engine) setTimeout(() => tgAuto(engine), 4000);
       if (res.ok && path === '/auth/status') {
         // La risposta si legge una volta sola: la si rilegge da qui.
         const data = await res.json();
@@ -155,10 +159,13 @@
       mode: 'local',
       engine: be,
       request: (path, opts) => be.request(path, opts),
-      // Condivisione di voci del vault (passa da Google Drive): solo se la
-      // build ha l'accesso a Google.
-      get canShare() { return !!(window.MementoNative && window.MementoNative.Sync.configured()); },
+      // Condivisione di voci del vault: passa da Google Drive (versione Play)
+      // o da Telegram (versione GitHub, dopo l'accesso).
+      get canShare() { return !!((window.MementoNative && window.MementoNative.Sync.configured()) || (TG() && TG().connected())); },
+      // Persone delle condivisioni: contatti di Telegram invece delle email.
+      get shareViaTelegram() { return !!(TG() && TG().connected() && !(window.MementoNative && window.MementoNative.Sync.settings().on)); },
       syncNow() {
+        if (this.shareViaTelegram) { TG().syncShares(be).catch((e) => window.MementoUI.toast(e.message)); return; }
         const N = window.MementoNative;
         if (!N || !N.Sync.settings().on) { window.MementoUI.toast(tr('share_need_drive')); return; }
         N.Sync.run(be).catch((e) => window.MementoUI.toast(e.message));
@@ -223,6 +230,11 @@
           window.MementoNative.Sync.renderPanel(sync, ui, be);
           const s = window.MementoNative.Sync.settings();
           G.data.push(ui.setRow({ icon: 'cloud-arrow-up', label: 'Google Drive', value: s.on ? (s.error ? '!' : shortWhen(s.last) || tr('set_on')) : tr('set_off'), page: { key: 'drive', node: sync } }));
+        }
+
+        // Telegram: copia cifrata nel canale privato, contatti per condividere.
+        if (TG() && await TG().check()) {
+          G.data.push(ui.setRow({ icon: 'paper-plane-tilt', label: 'Telegram', value: TG().statusValue(), page: { key: 'telegram', node: TG().block(ui, be) } }));
         }
 
         if (window.MementoNative) {
@@ -493,7 +505,7 @@
       if (isActive && be && window.MementoNative && (be.mode !== 'local' || be.engine.unlocked)) window.MementoNative.Notify.reschedule(be).catch(() => {});
       if (!be || be.mode !== 'local') return;
       if (!isActive) { hiddenAt = Date.now(); return; }
-      if (window.MementoNative && be.engine.unlocked) { window.MementoNative.Sync.auto(be.engine); window.MementoNative.ServerSync.auto(be.engine); }
+      if (window.MementoNative && be.engine.unlocked) { window.MementoNative.Sync.auto(be.engine); window.MementoNative.ServerSync.auto(be.engine); tgAuto(be.engine); }
       const mins = lockMinutes();
       if (mins >= 0 && hiddenAt && Date.now() - hiddenAt > mins * 60 * 1000 && be.engine.unlocked) { be.engine.lock(); location.reload(); }
     });
@@ -594,6 +606,13 @@
     wireShare();
     applySecure();
     if (window.MementoNative) window.MementoNative.Notify.wireTaps();
+    if (mode === 'local' && TG()) {
+      // Ripresa della sessione di Telegram (se l'accesso era stato fatto), avvisi
+      // per gli elementi arrivati e un controllo ogni 5 minuti ad app aperta.
+      TG().check();
+      TG().onReceived((got) => { const ui = window.MementoUI; if (ui && ui.announceReceived) ui.announceReceived(got); });
+      setInterval(() => { if (document.visibilityState === 'visible') tgAuto(backend.engine); }, 5 * 60 * 1000);
+    }
     loadApp();
     if (window.MementoNative) window.MementoNative.Update.onStart();
   }

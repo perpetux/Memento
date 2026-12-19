@@ -980,12 +980,15 @@
     async vaultShare(method, id, email, body, ser) {
       const r = this.find('vault', id) || fail(404, 'Voce non trovata');
       const me = this.myEmail();
-      if (!me) fail(400, 'Collega Google Drive nelle Impostazioni per condividere');
+      if (!me) fail(400, 'Collega Google Drive o Telegram nelle Impostazioni per condividere');
       if (r.share && r.share.role !== 'owner') fail(403, 'Solo chi ha creato la voce puo\' condividerla');
       if (method === 'POST') {
         const who = String(body.email || '').trim().toLowerCase();
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)) fail(400, 'Indirizzo email non valido');
-        if (who === me) fail(400, 'E\' il tuo indirizzo');
+        // Persone di Google Drive (email) o di Telegram ("tg:" + id dell'account),
+        // come l'identita' del telefono.
+        const tg = me.startsWith('tg:');
+        if (tg ? !/^tg:\d+$/.test(who) : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)) fail(400, tg ? 'Contatto non valido' : 'Indirizzo email non valido');
+        if (who === me) fail(400, tg ? 'Sei tu' : 'E\' il tuo indirizzo');
         const role = body.role === 'writer' ? 'writer' : 'reader';
         if (!r.share) r.share = { id: [...MC.randomBytes(16)].map((b) => b.toString(16).padStart(2, '0')).join(''), owner: me, role: 'owner', members: [], key: MC.toB64(MC.randomBytes(32)), fileId: null, removed: [], pending: [] };
         const existing = r.share.members.find((m) => m.email === who);
@@ -1168,7 +1171,7 @@
     }
     // Busta cifrata per chi riceve (stringhe base64, va bene per QR, file e WebRTC).
     async sealTransfer(type, id, recipient) {
-      const pkg = await this.transferPackage(type, id);
+      const pkg = await this.pkgFor(type, id);
       const plain = new TextEncoder().encode(JSON.stringify(pkg));
       const packed = await deflate(plain);
       const key = MC.randomBytes(32);

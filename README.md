@@ -166,6 +166,7 @@ Si può cambiare modalità quando si vuole: i dati di ciascuna restano dove sono
 
 - **File cifrato**: Impostazioni → Dati → "Esporta file cifrato" crea un file `.memento` (documenti compresi), protetto da una password, da reimportare su un altro telefono.
 - **Backup sul server di casa**: nelle Impostazioni del server (dal browser) "Backup dell'app Android" → "Collega un telefono" mostra un QR; nell'app, Impostazioni → "Backup sul server" → "Leggi il QR del server". Da quel momento l'app salva sul server una copia **cifrata con la password principale** (il server non la può leggere) dopo ogni modifica e ogni volta che torni nell'app. La copia finisce anche nel backup normale del server. Su un telefono nuovo: stessa password principale, stesso collegamento, e i dati vengono ripristinati.
+- **Telegram** (solo APK di GitHub): Impostazioni → Telegram → accesso con il proprio account. **Copia cifrata** automatica in un canale privato "Memento" (o nei Messaggi salvati), cifrata con la password principale: Telegram vede solo file illeggibili; su un altro telefono con lo stesso account e la stessa password la copia si ritrova da sola. **Condivisione con i contatti**: dal tasto Condividi di un elemento → Telegram, cifrato per il telefono del contatto (serve Memento con Telegram anche dall'altra parte; le chiavi pubbliche si scambiano da sole nella chat); le voci del Vault condivise con un contatto restano aggiornate e si possono togliere. Collegamento non ufficiale tramite l'API di Telegram (TDLib).
 - **Dal server all'app**: Impostazioni del server → "Esporta per l'app" crea un file `.memento` con i dati del server, da importare nell'app.
 
 ### Condividere con un altro telefono
@@ -182,7 +183,7 @@ Gli elementi piccoli (una nota, una carta, un abbonamento) stanno tutti nel QR, 
 
 ### Compilare l'APK
 
-L'APK lo costruisce GitHub Actions (`.github/workflows/android.yml`) a ogni modifica di `public/` o `app/`; con un tag `app-vX.Y.Z` lo pubblica nelle Release. Per firmarlo sempre con la stessa chiave (necessario per aggiornare l'app senza disinstallarla) servono i segreti del repository `ANDROID_KEYSTORE_B64` (il file PKCS12 in base64) e `ANDROID_KEYSTORE_PASSWORD`. La sincronizzazione con Google Drive compare solo se la build ha l'ID client Google (variabile del repository `GOOGLE_WEB_CLIENT_ID`).
+L'APK lo costruisce GitHub Actions (`.github/workflows/android.yml`) a ogni modifica di `public/` o `app/`; con un tag `app-vX.Y.Z` lo pubblica nelle Release. Per firmarlo sempre con la stessa chiave (necessario per aggiornare l'app senza disinstallarla) servono i segreti del repository `ANDROID_KEYSTORE_B64` (il file PKCS12 in base64) e `ANDROID_KEYSTORE_PASSWORD`. La sincronizzazione con Google Drive compare solo se la build ha l'ID client Google (variabile del repository `GOOGLE_WEB_CLIENT_ID`). Telegram compare solo nella build GitHub con i segreti `TG_API_ID` e `TG_API_HASH` (chiave dell'app da my.telegram.org); TDLib è quella già compilata per Sintonia (`app/tdlib.txt`).
 
 Build locale: `cd app && npm ci && npm run build:www && npx cap add android && node scripts/patch-android.js && npx cap sync android`, poi Android Studio o `./gradlew assembleDebug` dentro `app/android`.
 

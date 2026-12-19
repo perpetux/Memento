@@ -12,7 +12,7 @@ const WWW = path.join(APP, 'www');
 fs.rmSync(WWW, { recursive: true, force: true });
 fs.cpSync(PUBLIC, WWW, { recursive: true, filter: (src) => !/[\\/](cli\.(html|js)|sw\.js|offline\.html)$/.test(src) });
 fs.mkdirSync(path.join(WWW, 'app-src'), { recursive: true });
-for (const f of ['crypto.js', 'totp.js', 'local-backend.js', 'native.js', 'shell.js']) {
+for (const f of ['crypto.js', 'totp.js', 'local-backend.js', 'native.js', 'telegram.js', 'shell.js']) {
   fs.copyFileSync(path.join(APP, 'src', f), path.join(WWW, 'app-src', f));
 }
 
@@ -55,6 +55,7 @@ html = html
     '<script src="/app-src/totp.js"></script>',
     '<script src="/app-src/local-backend.js"></script>',
     '<script src="/app-src/native.js"></script>',
+    '<script src="/app-src/telegram.js"></script>',
     '<script src="/app-src/shell.js"></script>',
   ].join('\n'));
 if (!html.includes('/app-src/shell.js')) throw new Error('index.html: non trovo lo script di app.js da sostituire');

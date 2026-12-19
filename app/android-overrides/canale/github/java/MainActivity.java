@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ApkUpdaterPlugin.class);
         registerPlugin(MementoDevicePlugin.class);
         registerPlugin(ShareReceiverPlugin.class);
+        registerPlugin(TelegramPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

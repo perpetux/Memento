@@ -1,0 +1,2 @@
+# Versione di TDLib (commit di github.com/tdlib/td) gia' compilata da Sintonia (pre-release "tdlib" di perpetux/Sintonia)
+ba53e6aefe05047ca11c476bfad519c5d580e7d5

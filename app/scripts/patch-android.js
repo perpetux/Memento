@@ -19,6 +19,44 @@ const PLAY = CANALE.canale === 'play';
 for (const dir of [path.join(OVR, 'java'), path.join(OVR, 'canale', PLAY ? 'play' : 'github', 'java')]) {
   for (const f of fs.readdirSync(dir)) fs.copyFileSync(path.join(dir, f), path.join(PKG_DIR, f));
 }
+// 1b. Telegram (solo GitHub): classe Java di TDLib e chiave dell'app (api_id e
+// api_hash dai segreti TG_API_ID/TG_API_HASH di Actions) scritta non in chiaro:
+// byte in ordine casuale coperti da una maschera casuale, diversi a ogni build
+// (come Sintonia). Non e' una cifratura vera: l'app deve poterla leggere.
+// Senza segreti la chiave resta vuota e Telegram spento.
+if (!PLAY) {
+  const TD = path.join(AND, 'java', 'org', 'drinkless', 'tdlib');
+  fs.mkdirSync(TD, { recursive: true });
+  fs.copyFileSync(path.join(OVR, 'canale', 'github', 'tdlib', 'org', 'drinkless', 'tdlib', 'JsonClient.java'), path.join(TD, 'JsonClient.java'));
+  const crypto = require('crypto');
+  const piece = (name, s) => {
+    const b = Buffer.from(s, 'utf8');
+    const order = [...b.keys()];
+    for (let i = order.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+    const mask = [...crypto.randomBytes(b.length)];
+    const data = order.map((o, k) => b[o] ^ mask[k]);
+    const arr = (a) => `{${a.map((x) => (x > 127 ? x - 256 : x)).join(',')}}`;
+    return `    private static final byte[] ${name}D = ${arr(data)};\n    private static final byte[] ${name}M = ${arr(mask)};\n    private static final int[] ${name}O = {${order.join(',')}};\n`;
+  };
+  const id = (process.env.TG_API_ID || '').trim();
+  const hash = (process.env.TG_API_HASH || '').trim();
+  const ok = !!(id && hash);
+  fs.writeFileSync(path.join(PKG_DIR, 'TgK.java'), `package io.github.katergaris.memento;
+
+// Scritto da scripts/patch-android.js durante la build: non modificare.
+final class TgK {
+${piece('a', ok ? id : '')}${piece('b', ok ? hash : '')}
+    private static String put(byte[] d, byte[] m, int[] o) {
+        byte[] s = new byte[d.length];
+        for (int k = 0; k < d.length; k++) s[o[k]] = (byte) (d[k] ^ m[k]);
+        return new String(s, java.nio.charset.StandardCharsets.UTF_8);
+    }
+    static String k(int q) { return q == 0 ? put(aD, aM, aO) : put(bD, bM, bO); }
+}
+`);
+  console.log(ok ? 'chiave di Telegram scritta' : 'senza chiave di Telegram: Telegram spento');
+}
+
 // 2. Risorse
 const copyDir = (from, to) => {
   fs.mkdirSync(to, { recursive: true });

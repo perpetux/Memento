@@ -55,6 +55,9 @@ jobs:
           node scripts/build-www.js
 
       - name: Progetto Android
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
         run: |
           npx cap add android
           npx capacitor-assets generate --android \
@@ -67,6 +70,26 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           sed -i "s/versionCode 1$/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"1.0\"/versionName \"${VERSION}\"/" android/app/build.gradle
           npx cap sync android
+
+      # Telegram solo nella versione GitHub: TDLib gia' compilata per Sintonia
+      # (pre-release "tdlib" di perpetux/Sintonia, commit in app/tdlib.txt).
+      # Senza, la build esce lo stesso con Telegram spento.
+      - name: TDLib
+        if: env.CANALE == 'github'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          C=$(grep -v '^#' tdlib.txt | head -1 | tr -d '[:space:]')
+          if gh release download tdlib -R perpetux/Sintonia -p "tdlib-$C.zip" -D /tmp; then
+            unzip -q "/tmp/tdlib-$C.zip" -d /tmp/td
+            mkdir -p android/app/src/main/jniLibs
+            cp -r /tmp/td/tdlib/libs/* android/app/src/main/jniLibs/
+            # x86_64 serve solo agli emulatori: fuori dall'APK
+            rm -rf android/app/src/main/jniLibs/x86_64
+            find android/app/src/main/jniLibs -name '*.so' -exec ls -la {} \;
+          else
+            echo "::warning::TDLib non trovata: Telegram spento in questa build"
+          fi
 
       - name: Compila
         working-directory: app/android

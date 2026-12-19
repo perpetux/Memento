@@ -536,3 +536,30 @@ test('carta d\'imbarco: ora di partenza come sul server', async () => {
   assert.equal((await call(be, `/cards/${c.id}`, 'PUT', { flight_time: '07:05' })).data.flight_time, '07:05');
   assert.equal((await call(be, `/cards/${c.id}`, 'PUT', { name: 'CTA → BGY' })).data.flight_time, '07:05');
 });
+
+test('telegram: persone "tg:<id>" e piu\' elementi cifrati per un contatto', async () => {
+  const a = (await fresh()).be;
+  const b = (await fresh()).be;
+  const v = (await call(a, '/vault', 'POST', { site: 'Wi-Fi casa', password: 'rete-1' })).data;
+  const n = (await call(a, '/ideas', 'POST', { title: 'Lista', content: 'pane' })).data;
+  await a.ensureIdentity('tg:111');
+  const pubB = (await b.ensureIdentity('tg:222')).publicJwk;
+  // con l'identita' di Telegram si aggiungono contatti, non email
+  assert.equal((await call(a, `/vault/${v.id}/share`, 'POST', { email: 'b@example.com' })).status, 400);
+  assert.equal((await call(a, `/vault/${v.id}/share`, 'POST', { email: 'tg:111' })).status, 400);
+  const shared = (await call(a, `/vault/${v.id}/share`, 'POST', { email: 'tg:222', role: 'reader' })).data;
+  assert.deepEqual(shared.share.members, [{ email: 'tg:222', role: 'reader' }]);
+  // B non ha ancora mandato la chiave: in attesa; poi arriva e la voce si legge
+  let [o] = await a.shareOutbox();
+  assert.deepEqual(o.pending, ['tg:222']);
+  await a.learnContact('tg:222', pubB);
+  [o] = await a.shareOutbox();
+  assert.deepEqual(o.pending, []);
+  assert.equal((await b.applyShareFile(JSON.parse(JSON.stringify(o.file)), 'tg')).status, 'ok');
+  assert.equal((await call(b, `/vault/${(await call(b, '/vault')).data[0].id}/reveal`)).data.password, 'rete-1');
+  // invio una tantum di due elementi insieme
+  const sealed = await a.sealTransfer([{ type: 'vault', id: v.id }, { type: 'idea', id: n.id }], undefined, { publicJwk: pubB });
+  assert.ok(!JSON.stringify(sealed).includes('pane'));
+  const got = await b.receiveTransfer(JSON.parse(JSON.stringify(sealed)));
+  assert.equal(got.total, 2);
+});
