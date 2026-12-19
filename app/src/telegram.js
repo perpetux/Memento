@@ -208,6 +208,8 @@
     const me = await whenReady();
     const cur = engine.myEmail();
     if (!cur || cur.startsWith('tg:')) await engine.ensureIdentity(`tg:${me.id}`);
+    // Nome del telefono (quello che vede chi riceve): se manca, quello di Telegram.
+    if (!engine.identityName() && me.name) await engine.setIdentityName(me.name);
     return engine.state.settings.identity;
   }
   const fingerprint = (jwk) => `${jwk && jwk.x}|${jwk && jwk.y}`;
