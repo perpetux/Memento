@@ -5,13 +5,16 @@
 //  1. COPIA: la stessa copia cifrata di Google Drive e del server di casa
 //     (file principale + un file per documento) in un canale privato creato
 //     apposta o nei Messaggi salvati. Si apre solo con la password principale.
-//  2. CHIAVI: nella chat con un contatto il telefono manda la sua chiave
-//     pubblica (memento-id.json). La chiave arriva dall'account Telegram del
-//     contatto, quindi e' sua; da li' si cifra solo per lui.
-//  3. CONDIVISIONE: un elemento qualsiasi mandato una volta (.memento cifrato
-//     per il contatto, #mementoinvio) oppure una voce del Vault condivisa che
-//     resta aggiornata (memento-share-<id>.json, #mementoshare, ogni modifica
-//     = messaggio nuovo e quello vecchio cancellato).
+//  2. PERSONE FIDATE: la prima volta l'elemento parte come file .mem cifrato
+//     con una chiave casuale che sta solo nel QR mostrato da chi manda (30
+//     minuti). Chi lo inquadra si fida della chiave pubblica scritta nel QR e
+//     risponde con la sua (memento-id.json con il codice del QR): da li' le
+//     due persone sono fidate e gli elementi vanno cifrati per la loro chiave.
+//     Nessuna chiave viene accettata senza QR.
+//  3. CONDIVISIONE: un elemento qualsiasi (.mem, #mementoinvio) oppure una
+//     voce del Vault condivisa con una persona fidata che resta aggiornata
+//     (memento-share-<id>.json, #mementoshare, ogni modifica = messaggio
+//     nuovo e quello vecchio cancellato).
 // Se il plugin non c'e' (browser, versione Play) non fa niente.
 (function () {
   const Cap = window.Capacitor;
@@ -33,10 +36,12 @@
 
   // on = accesso fatto (si riprende la sessione all'avvio)
   // backup = {on, chat, title, kind: 'channel'|'saved', last, error}
-  // names = {userId: nome} per mostrare le persone; idSent = {userId: impronta}
+  // names = {userId: nome} per mostrare le persone
   // since = data (s) dell'ultimo controllo dei messaggi in arrivo
-  // queue = elementi da mandare appena arriva la chiave del contatto
-  const settings = () => pref(KEY, { on: false, backup: { on: false }, names: {}, idSent: {}, since: 0, queue: [], last: null, error: '' });
+  // pairs = {codice: {user, exp, chat, fname, at}} QR mostrati in attesa di risposta
+  // memWaiting = {id: {chat, msg, user, at}} file .mem arrivati, in attesa del QR
+  // replies = risposte a un QR da mandare appena Telegram e' collegato
+  const settings = () => pref(KEY, { on: false, backup: { on: false }, names: {}, since: 0, pairs: {}, memWaiting: {}, replies: [], last: null, error: '' });
   const save = (patch) => setPref(KEY, { ...settings(), ...patch });
 
   const S = { disp: null, perche: '', stato: null, rete: '', me: null, listeners: new Set(), checking: null };
@@ -210,7 +215,7 @@
     return out;
   }
 
-  // ---------------- chiavi ----------------
+  // ---------------- persone fidate ----------------
   // L'identita' del telefono per le condivisioni e' "tg:<id dell'account>".
   async function identity(engine) {
     const me = await whenReady();
@@ -220,60 +225,150 @@
     if (!engine.identityName() && me.name) await engine.setIdentityName(me.name);
     return engine.state.settings.identity;
   }
-  const fingerprint = (jwk) => `${jwk && jwk.x}|${jwk && jwk.y}`;
-  // Manda la propria chiave pubblica nella chat con il contatto (una volta,
-  // o di nuovo se la chiave e' cambiata).
-  async function sendIdentity(engine, userId) {
+  const PAIR_MS = 30 * 60000; // durata del QR
+  const randHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const fileBase = (what) => String(what || 'memento').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'memento';
+  const isItemName = (n) => /\.mem(ento)?$/.test(n || '');
+
+  // Abbinamento in attesa: il codice del QR, a chi e' stato mostrato (0 = a
+  // chiunque lo inquadri) e il .mem da togliere dalla chat alla scadenza.
+  function newPair(user, chat, fname, at, mem) {
+    const code = randHex(8);
+    const exp = Date.now() + PAIR_MS;
+    save({ pairs: { ...settings().pairs, [code]: { user: Number(user) || 0, exp, chat: chat || 0, fname: fname || '', at: at || 0, mem: mem || '' } } });
+    return { code, exp };
+  }
+  async function dropPairMsg(p) {
+    if (!p.chat || !p.fname || !S.me) return;
+    try {
+      const list = await chatDocs(p.chat, (x) => x.date < p.at - 120);
+      const ids = [];
+      for (const x of list) {
+        if (docName(x) !== p.fname || senderId(x) !== S.me.id || x.date > p.at + 600) continue;
+        // solo quel .mem (stesso nome puo' avere un invio diretto)
+        try { const f = await readDoc(x); if (f && f.format === 'memento-mem' && f.id === p.mem) ids.push(x.id); } catch (_) { /* illeggibile */ }
+      }
+      await deleteMsgs(p.chat, ids);
+    } catch (_) { /* chat non leggibile */ }
+  }
+  // QR scaduti: il .mem esce dalla chat; il codice resta qualche giorno per
+  // una risposta mandata in tempo ma arrivata dopo.
+  async function expirePairs() {
+    const now = Date.now();
+    const pairs = { ...settings().pairs };
+    let changed = false;
+    for (const [code, p] of Object.entries(pairs)) {
+      if (now > p.exp && !p.dropped) { await dropPairMsg(p); p.dropped = true; changed = true; }
+      if (now > p.exp + 7 * 86400000) { delete pairs[code]; changed = true; }
+    }
+    const waiting = { ...settings().memWaiting };
+    for (const [id, w] of Object.entries(waiting)) if (now - w.at > 2 * 86400000) { delete waiting[id]; changed = true; }
+    if (changed) save({ pairs, memWaiting: waiting });
+  }
+
+  // Risposta a un QR inquadrato: la nostra chiave, con il codice del QR.
+  async function sendReply(engine, tg, pair) {
     const ident = await identity(engine);
-    const fp = fingerprint(ident.publicJwk);
-    if (settings().idSent[userId] === fp) return;
-    const chat = await privateChat(userId);
+    const chat = await privateChat(tg);
     const name = engine.identityName() || (S.me && S.me.name) || '';
-    await sendDoc(chat, ID_FILE, JSON.stringify({ format: 'memento-id', v: 1, tg: S.me.id, name, publicJwk: ident.publicJwk }), `Memento ${TAG_ID}`);
-    save({ idSent: { ...settings().idSent, [userId]: fp } });
+    await sendDoc(chat, ID_FILE, JSON.stringify({ format: 'memento-id', v: 2, tg: S.me.id, name, publicJwk: ident.publicJwk, pair }), `Memento ${TAG_ID}`);
+  }
+  async function flushReplies(engine) {
+    const list = settings().replies;
+    if (!list.length) return;
+    const left = [];
+    for (const x of list) {
+      if (Date.now() - x.at > 7 * 86400000) continue;
+      try { await sendReply(engine, x.tg, x.pair); } catch (_) { left.push(x); }
+    }
+    save({ replies: left });
   }
 
   // ---------------- invio di un elemento ----------------
-  // Con la chiave del contatto: subito. Senza: si manda la nostra e l'elemento
-  // parte quando arriva la sua (il suo Memento risponde da solo).
+  // Persona fidata: cifrato per la sua chiave, arriva da solo. Altrimenti file
+  // .mem con una chiave casuale che sta solo nel QR (30 minuti).
   async function sendItem(engine, type, id, what, userId) {
+    const me = await whenReady();
     await identity(engine);
-    const pub = (engine.state.settings.contacts || {})[`tg:${userId}`];
-    if (!pub) {
-      await sendIdentity(engine, userId);
-      const q = settings().queue.filter((x) => !(x.user === userId && JSON.stringify(x.type) === JSON.stringify(type) && x.id === id));
-      save({ queue: [...q, { user: userId, type, id: id ?? null, what: String(what || '').slice(0, 80), at: Date.now() }] });
-      return { queued: true, name: await userName(userId) };
-    }
-    const sealed = await engine.sealTransfer(type, id, { publicJwk: pub });
-    sealed.from = (S.me && S.me.name) || sealed.from;
+    const who = `tg:${userId}`;
     const chat = await privateChat(userId);
-    await sendIdentity(engine, userId);
-    const fname = `${String(what || 'memento').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'memento'}.memento`;
-    await sendDoc(chat, fname, JSON.stringify(sealed), `Memento ${TAG_SEND}`);
-    return { queued: false, name: await userName(userId) };
-  }
-  async function flushQueue(engine) {
-    const q = settings().queue;
-    if (!q.length) return;
-    const contactsMap = engine.state.settings.contacts || {};
-    const left = [];
-    for (const it of q) {
-      if (!contactsMap[`tg:${it.user}`] || Date.now() - it.at > 30 * 86400000) { if (Date.now() - it.at <= 30 * 86400000) left.push(it); continue; }
-      try { await sendItem(engine, it.type, it.id, it.what, it.user); } catch (_) { left.push(it); }
+    const fname = `${fileBase(what)}.mem`;
+    const name = await userName(userId);
+    if (engine.isTrusted(who)) {
+      const sealed = await engine.sealTransfer(type, id, { publicJwk: engine.state.settings.contacts[who] });
+      sealed.from = engine.identityName() || me.name || sealed.from;
+      await sendDoc(chat, fname, JSON.stringify(sealed), `Memento ${TAG_SEND}`);
+      return { direct: true, name };
     }
-    save({ queue: left });
+    const { file, key } = await engine.sealMem(type, id);
+    const at = Math.floor(Date.now() / 1000);
+    await sendDoc(chat, fname, JSON.stringify(file), `Memento ${TAG_SEND}`);
+    const pair = newPair(userId, chat, fname, at, file.id);
+    return { direct: false, name, exp: pair.exp, qr: await engine.memQr({ id: file.id, key, exp: pair.exp, pair: pair.code, tg: me.id }) };
+  }
+  // Solo abbinamento (Persone fidate -> Aggiungi): QR senza elemento.
+  async function pairQr(engine) {
+    const me = await whenReady();
+    await identity(engine);
+    const pair = newPair(0);
+    return { exp: pair.exp, qr: await engine.memQr({ exp: pair.exp, pair: pair.code, tg: me.id }) };
+  }
+
+  // ---------------- chi riceve: QR inquadrato ----------------
+  // Il .mem gia' visto negli arrivi o nella chat con chi manda; null = non
+  // trovato (si sceglie il file a mano).
+  async function findMem(info) {
+    if (!info || !info.id || !connected()) return null;
+    const w = settings().memWaiting[info.id];
+    if (w) {
+      try {
+        const f = await readDoc(await req({ '@type': 'getMessage', chat_id: w.chat, message_id: w.msg }));
+        if (f && f.format === 'memento-mem' && f.id === info.id) return f;
+      } catch (_) { /* messaggio tolto */ }
+    }
+    if (!info.tg) return null;
+    try {
+      const chat = await privateChat(info.tg);
+      const since = Math.floor((info.exp - PAIR_MS) / 1000) - 600;
+      for (const m of await chatDocs(chat, (x) => x.date < since)) {
+        if (senderId(m) !== info.tg || !isItemName(docName(m))) continue;
+        try {
+          const f = await readDoc(m);
+          if (f && f.format === 'memento-mem' && f.id === info.id) return f;
+        } catch (_) { /* file illeggibile */ }
+      }
+    } catch (_) { /* chat non leggibile */ }
+    return null;
+  }
+  // Dopo il QR: chi lo ha mostrato diventa persona fidata e riceve la nostra
+  // chiave (subito, o al prossimo collegamento).
+  async function trustFromQr(engine, info) {
+    if (!info || !info.tg) return;
+    await engine.trustContact(`tg:${info.tg}`, info.publicJwk, info.name);
+    if (!settings().names[info.tg]) rememberName(info.tg, info.name);
+    if (info.id && settings().memWaiting[info.id]) {
+      const w = { ...settings().memWaiting };
+      delete w[info.id];
+      save({ memWaiting: w });
+    }
+    if (S.me && info.tg === S.me.id) return;
+    if (connected()) { try { await sendReply(engine, info.tg, info.pair); return; } catch (_) { /* si riprova dopo */ } }
+    save({ replies: [...settings().replies, { tg: info.tg, pair: info.pair, at: Date.now() }] });
   }
 
   // ---------------- arrivi e condivisioni ----------------
   let running = null;
   let onReceived = null; // (esito di importTransfer) -> avviso nell'interfaccia
+  let onNotice = null; // (testo, tipo) -> avviso; tipo 'scan' = serve il QR
+  const notice = (text, kind) => { if (onNotice) { try { onNotice(text, kind); } catch (_) { /* vista chiusa */ } } };
   async function syncShares(engine) {
     if (running) return running;
     running = (async () => {
       if (!engine.unlocked) throw new Error(tr('tg_not_connected'));
       const me = await whenReady();
       await identity(engine);
+      await expirePairs();
+      await flushReplies(engine);
       const st = settings();
       const seen = new Set(engine.state.settings.tgSeen || []);
       // Primo giro: gli ultimi 90 giorni. Poi dall'ultimo controllo con un
@@ -282,7 +377,7 @@
       const found = [];
       const add = (m) => {
         const n = docName(m);
-        if (m.date >= since && (n === ID_FILE || isShareName(n) || /\.memento$/.test(n)) && !found.some((x) => x.chat_id === m.chat_id && x.id === m.id)) found.push(m);
+        if (m.date >= since && (n === ID_FILE || isShareName(n) || isItemName(n)) && !found.some((x) => x.chat_id === m.chat_id && x.id === m.id)) found.push(m);
       };
       // Chat private con messaggi dall'ultimo controllo: i documenti di
       // ciascuna (come la scheda File della chat). La ricerca globale qui
@@ -312,94 +407,102 @@
       }
       found.sort((a, b) => a.date - b.date || a.id - b.id);
       const now = Math.floor(Date.now() / 1000);
-      // 1. chiavi dei contatti (prima, servono per il resto)
-      const answer = new Set();
-      for (const m of found.filter((x) => docName(x) === ID_FILE && senderId(x) !== me.id)) {
-        const k = `${m.chat_id}:${m.id}`;
+      const theirs = (test) => found.filter((x) => test(docName(x)) && senderId(x) !== me.id && !seen.has(`${x.chat_id}:${x.id}`));
+      // 1. risposte ai nostri QR: la chiave vale solo con un codice valido,
+      // mandato entro la scadenza dallo stesso account che dichiara
+      for (const m of theirs((n) => n === ID_FILE)) {
         const from = senderId(m);
+        seen.add(`${m.chat_id}:${m.id}`);
         try {
           const id = await readDoc(m);
-          // la chiave vale solo se dichiara lo stesso account che l'ha mandata
-          if (id && id.format === 'memento-id' && Number(id.tg) === Number(from) && id.publicJwk) {
-            await engine.learnContact(`tg:${from}`, id.publicJwk);
-            if (id.name) rememberName(from, String(id.name).slice(0, 60)); else await userName(from);
-            answer.add(from);
+          if (!id || id.format !== 'memento-id' || Number(id.tg) !== Number(from) || !id.publicJwk) continue;
+          const pairs = settings().pairs;
+          const p = id.pair && pairs[id.pair];
+          if (p && (!p.user || p.user === from) && m.date * 1000 <= p.exp + 5 * 60000) {
+            const who = await userName(from);
+            await engine.trustContact(`tg:${from}`, id.publicJwk, who);
+            const rest = { ...pairs };
+            delete rest[id.pair];
+            save({ pairs: rest });
+            if (!p.dropped) await dropPairMsg(p);
+            notice(tr('tg_trusted_now', { who }));
+          } else if ((engine.state.settings.trusted || {})[`tg:${from}`] && JSON.stringify((engine.state.settings.contacts || {})[`tg:${from}`]) !== JSON.stringify(id.publicJwk)) {
+            // chiave nuova senza QR (Memento reinstallato?): non si usa
+            await engine.markKeyChanged(`tg:${from}`);
+            notice(tr('tg_key_changed_of', { who: await userName(from) }));
           }
         } catch (_) { /* file illeggibile */ }
-        seen.add(k);
       }
-      // 2. elementi mandati a noi
-      for (const m of found.filter((x) => /\.memento$/.test(docName(x)) && senderId(x) !== me.id)) {
-        const k = `${m.chat_id}:${m.id}`;
-        if (seen.has(k)) continue;
+      // 2. elementi mandati a noi: da una persona fidata si aprono da soli,
+      // un .mem aspetta il QR di chi l'ha mandato
+      for (const m of theirs(isItemName)) {
         const from = senderId(m);
-        answer.add(from);
+        seen.add(`${m.chat_id}:${m.id}`);
+        let env;
+        try { env = await readDoc(m); } catch (_) { continue; }
+        const who = await userName(from);
+        if (env && env.format === 'memento-mem' && /^[0-9a-f]{32}$/.test(env.id || '')) {
+          save({ memWaiting: { ...settings().memWaiting, [env.id]: { chat: m.chat_id, msg: m.id, user: from, at: Date.now() } } });
+          notice(tr('tg_mem_waiting', { who }), 'scan');
+          continue;
+        }
+        if (!engine.isTrusted(`tg:${from}`)) { notice(tr('tg_need_qr', { who })); continue; }
         try {
-          const env = await readDoc(m);
-          env.from = await userName(from);
+          env.from = who;
           const got = await engine.receiveTransfer(env);
-          seen.add(k);
           if (onReceived) onReceived(got);
-        } catch (e) {
-          // preparato per un altro telefono (o per la nostra vecchia chiave): si salta
-          seen.add(k);
+        } catch (_) {
+          // cifrato per una nostra chiave vecchia: serve di nuovo il QR
+          notice(tr('tg_need_qr', { who }));
         }
       }
-      // 3. voci del Vault condivise (anche quelle modificate da chi puo' scrivere)
+      // 3. voci del Vault condivise, solo da persone fidate (anche quelle
+      // modificate da chi puo' scrivere)
       const latest = new Map();
-      for (const m of found.filter((x) => isShareName(docName(x)) && senderId(x) !== me.id)) {
+      for (const m of theirs(isShareName)) {
         const n = docName(m);
         const prev = latest.get(n);
         if (!prev || m.date > prev.date || (m.date === prev.date && m.id > prev.id)) latest.set(n, m);
       }
       for (const m of latest.values()) {
         const k = `${m.chat_id}:${m.id}`;
-        if (seen.has(k)) continue;
+        if (!engine.isTrusted(`tg:${senderId(m)}`)) { seen.add(k); continue; }
         try {
           const file = await readDoc(m);
           const res = await engine.applyShareFile(file, 'tg');
-          // Modifica di chi puo' scrivere: arriva solo a chi ha creato la voce,
-          // che la rimanda a tutti gli altri.
+          // Revoca: la busta nuova non ha piu' la nostra chiave, la voce si toglie.
           if (res.status === 'not-member' && file.owner !== `tg:${me.id}`) {
             const before = engine.rows('vault').length;
             engine.state.tables.vault = engine.rows('vault').filter((x) => !(x.share && x.share.id === file.id && x.share.owner !== `tg:${me.id}`));
             if (engine.rows('vault').length !== before) await engine.save();
           }
+          // Modifica di chi puo' scrivere: arriva solo a chi ha creato la voce,
+          // che la rimanda a tutti gli altri.
           if (res.status === 'ok' && file.owner === `tg:${me.id}`) {
             const rec = engine.rows('vault').find((x) => x.share && x.share.id === file.id);
             if (rec) rec.share.dirty = true;
           }
-          if (res.status === 'pending' && res.owner) { const o = /^tg:(\d+)$/.exec(res.owner); if (o) answer.add(Number(o[1])); }
           if (res.status !== 'pending') seen.add(k);
           await userName(senderId(m));
         } catch (_) { seen.add(k); }
       }
-      // 4. chi ci ha scritto con Memento riceve la nostra chiave
-      for (const uid of answer) { try { await sendIdentity(engine, uid); } catch (_) { /* riprova al prossimo giro */ } }
-      // 5. elementi in attesa della chiave del contatto
-      await flushQueue(engine);
-      // 6. voci condivise da mandare (nuove, modificate, persone tolte)
+      // 4. voci condivise da mandare (nuove, modificate, persone tolte)
       for (const o of await engine.shareOutbox()) {
         const name = `memento-share-${o.file.id}.json`;
         const targets = o.isOwner ? o.members.map((x) => x.email) : [o.owner];
         for (const who of [...targets, ...(o.isOwner ? o.removed : [])]) {
           const mm = /^tg:(\d+)$/.exec(who);
           if (!mm || Number(mm[1]) === me.id) continue;
+          const removed = o.removed.includes(who);
+          if (!removed && !engine.isTrusted(who)) continue;
           const chat = await privateChat(mm[1]);
           const mine = await chatDocs(chat, (x) => x.date < now - 365 * 86400);
           await deleteMsgs(chat, mine.filter((x) => docName(x) === name && senderId(x) === me.id).map((x) => x.id));
-          if (o.removed.includes(who)) {
-            // avviso di revoca: la busta nuova non ha piu' la sua chiave, il suo
-            // Memento toglie la voce (come quando Drive toglie l'accesso)
-            await sendDoc(chat, name, JSON.stringify(o.file), `Memento ${TAG_SHARE}`);
-            continue;
-          }
-          await sendIdentity(engine, mm[1]);
+          // A chi e' stato tolto va la busta nuova senza la sua chiave: il suo
+          // Memento toglie la voce (come quando Drive toglie l'accesso).
           await sendDoc(chat, name, JSON.stringify(o.file), `Memento ${TAG_SHARE}`);
         }
         await engine.markShared(o.entryId, 'tg', o.pending);
-        // Chi non ha ancora mandato la sua chiave resta in "pending": la voce
-        // riparte quando arriva (learnContact), non a ogni giro.
         const rec = engine.rows('vault').find((x) => String(x.id) === String(o.entryId));
         if (rec && rec.share) rec.share.dirty = false;
       }
@@ -562,8 +665,12 @@
     check(true);
   }
 
-  // Scelta di un contatto (ricerca per nome). Restituisce {id, name} o null.
-  function pickContact(ui, title) {
+  // Scelta di un contatto (ricerca per nome), prima le persone fidate.
+  // onlyTrusted = solo loro (voci del Vault). Restituisce {id, name} o null.
+  function pickContact(ui, title, opts = {}) {
+    const engine = opts.engine || (window.MementoBackend && window.MementoBackend.engine) || null;
+    const trusted = engine ? engine.trustedList().filter((t) => !t.changed && /^tg:\d+$/.test(t.who)) : [];
+    const tIds = new Set(trusted.map((t) => Number(t.who.slice(3))));
     return new Promise((resolve) => {
       const box = ui.el(`<div class="tg-pick"><input type="search" class="tg-search" placeholder="${esc(tr('tg_search_contact'))}" /><div class="tg-list"><p class="card-sub">${esc(tr('tg_loading'))}</p></div></div>`);
       const list = box.querySelector('.tg-list');
@@ -572,31 +679,52 @@
       const paint = (q) => {
         const f = String(q || '').toLowerCase();
         list.innerHTML = '';
-        const shown = all.filter((c) => !f || c.name.toLowerCase().includes(f) || c.phone.includes(f));
-        if (!shown.length) { list.appendChild(ui.el(`<p class="card-sub">${esc(tr('tg_no_contacts'))}</p>`)); return; }
+        const shown = all.filter((c) => !f || c.name.toLowerCase().includes(f) || c.phone.includes(f))
+          .sort((a, b) => (tIds.has(b.id) - tIds.has(a.id)) || a.name.localeCompare(b.name));
+        if (!shown.length) { list.appendChild(ui.el(`<p class="card-sub">${esc(tr(opts.onlyTrusted ? 'tg_no_trusted' : 'tg_no_contacts'))}</p>`)); return; }
         shown.slice(0, 200).forEach((c) => {
-          const r = ui.setRow({ icon: 'user', label: c.name, value: c.phone, onClick: () => { picked = c; ui.closeModal(); } });
+          const r = ui.setRow({ icon: tIds.has(c.id) ? 'shield-check' : 'user', label: c.name, value: c.phone, onClick: () => { picked = c; ui.closeModal(); } });
           list.appendChild(r);
         });
       };
       box.querySelector('input').addEventListener('input', (e) => paint(e.target.value));
       ui.openModal(title || tr('tg_pick_contact'), box, { onClose: () => resolve(picked) });
+      if (opts.onlyTrusted) {
+        all = trusted.map((t) => ({ id: Number(t.who.slice(3)), name: personName(t), phone: '' }));
+        paint('');
+        return;
+      }
       contacts().then((c) => { all = c; paint(''); }, (e) => { list.innerHTML = ''; list.appendChild(ui.el(`<p class="auth-error">${esc(e.message)}</p>`)); });
     });
+  }
+
+  // QR da far inquadrare (in persona o come immagine), valido 30 minuti.
+  function showPairQr(ui, r, title) {
+    const time = new Date(r.exp).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+    const saveBtn = ui.el(`<button type="button" class="btn btn-ghost">${esc(tr('tg_qr_save'))}</button>`);
+    saveBtn.addEventListener('click', () => ui.saveQrImage(r.qr, `memento-qr-${title}`).catch((e) => ui.toast(e.message)));
+    const done = ui.el(`<button type="button" class="btn btn-primary">${esc(tr('qr_done'))}</button>`);
+    done.addEventListener('click', () => ui.closeModal());
+    return ui.showQr(title, r.qr, tr('tg_qr_valid', { time }), [saveBtn, done]);
   }
 
   // Tasto "Telegram" nel foglio Condividi di un elemento.
   async function shareFlow(ui, engine, type, id, what) {
     if (!connected()) { loginSheet(ui, () => shareFlow(ui, engine, type, id, what)); return; }
-    const c = await pickContact(ui, tr('tg_send_to'));
+    const c = await pickContact(ui, tr('tg_send_to'), { engine });
     if (!c) return;
     ui.toast(tr('tg_sending'));
     try {
       const r = await sendItem(engine, type, id, what, c.id);
-      ui.toast(r.queued ? tr('tg_queued', { who: r.name }) : tr('tg_sent', { who: r.name }), { duration: 6000 });
+      if (r.direct) { ui.toast(tr('tg_sent', { who: r.name }), { duration: 6000 }); return; }
+      document.querySelectorAll('.toast').forEach((t) => t.remove());
+      await showPairQr(ui, r, r.name);
     } catch (e) { ui.toast(e.message); }
   }
 
+  const locale = () => (window.MementoI18n.getLang() === 'en' ? 'en-GB' : 'it-IT');
+  const day = (iso) => { try { return new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }); } catch (_) { return ''; } };
+  const personName = (t) => { const m = /^tg:(\d+)$/.exec(t.who); return (m && settings().names[m[1]]) || t.name || tr('tg_contact'); };
   const when = (iso) => {
     if (!iso) return '';
     try { return new Date(iso).toLocaleString(window.MementoI18n.getLang() === 'en' ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; }
@@ -651,16 +779,30 @@
           try { await syncShares(engine); ui.toast(tr('tg_checked')); } catch (e) { ui.toast(e.message); }
           paint();
         } }),
-        s.queue.length ? ui.setRow({ icon: 'clock', label: tr('tg_waiting_keys'), value: String(s.queue.length) }) : null,
         ui.setRow({ icon: 'sign-out', label: tr('tg_logout'), danger: true, onClick: async () => {
           if (!(await ui.askConfirm(tr('tg_logout_confirm')))) return;
           try { await req({ '@type': 'logOut' }); } catch (_) { /* gia' fuori */ }
-          save({ on: false, backup: { ...settings().backup, on: false, chat: null }, idSent: {}, since: 0 });
+          save({ on: false, backup: { ...settings().backup, on: false, chat: null }, since: 0, pairs: {}, memWaiting: {}, replies: [] });
           S.me = null;
           paint();
         } }),
       );
       if (s.error) node.appendChild(ui.el(`<p class="auth-error" style="padding:6px 4px">${esc(s.error)}</p>`));
+      // Persone fidate: tocco = toglierla (servira' di nuovo il QR).
+      group(tr('tg_trusted'),
+        ...engine.trustedList().map((t) => ui.setRow({
+          icon: t.changed ? 'warning' : 'shield-check', label: personName(t),
+          value: t.changed ? tr('tg_key_changed') : day(t.since),
+          onClick: async () => {
+            if (!(await ui.askConfirm(tr('tg_untrust_confirm', { who: personName(t) })))) return;
+            await engine.untrust(t.who);
+            paint();
+          },
+        })),
+        ui.setRow({ icon: 'qr-code', label: tr('tg_trust_add'), chevron: true, onClick: async () => {
+          try { showPairQr(ui, await pairQr(engine), tr('tg_trusted')); } catch (e) { ui.toast(e.message); }
+        } }),
+      );
     };
     S.listeners.add(paint);
     paint();
@@ -675,8 +817,9 @@
 
   window.MementoTelegram = {
     check, connected, settings, label, block, statusValue, loginSheet, shareFlow, pickContact,
-    sendItem, syncShares, backupRun, auto, contacts,
+    sendItem, syncShares, backupRun, auto, contacts, pairQr, showPairQr, findMem, trustFromQr,
     onReceived: (f) => { onReceived = f; },
+    onNotice: (f) => { onNotice = f; },
     available: () => S.disp === true,
   };
 })();

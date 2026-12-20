@@ -547,13 +547,12 @@ test('telegram: persone "tg:<id>" e piu\' elementi cifrati per un contatto', asy
   // con l'identita' di Telegram si aggiungono contatti, non email
   assert.equal((await call(a, `/vault/${v.id}/share`, 'POST', { email: 'b@example.com' })).status, 400);
   assert.equal((await call(a, `/vault/${v.id}/share`, 'POST', { email: 'tg:111' })).status, 400);
+  // solo con le persone fidate (chiave presa dal QR)
+  assert.equal((await call(a, `/vault/${v.id}/share`, 'POST', { email: 'tg:222', role: 'reader' })).status, 400);
+  await a.trustContact('tg:222', pubB, 'Utente B');
   const shared = (await call(a, `/vault/${v.id}/share`, 'POST', { email: 'tg:222', role: 'reader' })).data;
   assert.deepEqual(shared.share.members, [{ email: 'tg:222', role: 'reader' }]);
-  // B non ha ancora mandato la chiave: in attesa; poi arriva e la voce si legge
-  let [o] = await a.shareOutbox();
-  assert.deepEqual(o.pending, ['tg:222']);
-  await a.learnContact('tg:222', pubB);
-  [o] = await a.shareOutbox();
+  const [o] = await a.shareOutbox();
   assert.deepEqual(o.pending, []);
   assert.equal((await b.applyShareFile(JSON.parse(JSON.stringify(o.file)), 'tg')).status, 'ok');
   assert.equal((await call(b, `/vault/${(await call(b, '/vault')).data[0].id}/reveal`)).data.password, 'rete-1');
@@ -562,4 +561,54 @@ test('telegram: persone "tg:<id>" e piu\' elementi cifrati per un contatto', asy
   assert.ok(!JSON.stringify(sealed).includes('pane'));
   const got = await b.receiveTransfer(JSON.parse(JSON.stringify(sealed)));
   assert.equal(got.total, 2);
+});
+
+test('file .mem e persone fidate: QR di 30 minuti, abbinamento, chiave cambiata', async () => {
+  const a = (await fresh()).be;
+  const b = (await fresh()).be;
+  await a.ensureIdentity('tg:111');
+  await a.setIdentityName('Utente A');
+  await b.ensureIdentity('tg:222');
+  const n = (await call(a, '/ideas', 'POST', { title: 'Ricetta', content: 'farina e uova' })).data;
+  const sealedMem = await a.sealMem('idea', n.id);
+  const file = sealedMem.file;
+  assert.equal(file.format, 'memento-mem');
+  assert.ok(!JSON.stringify(file).includes('farina'));
+  const exp = Date.now() + 30 * 60000;
+  const text = await a.memQr({ id: file.id, key: sealedMem.key, exp, pair: 'a1b2c3d4e5f60718', tg: 111 });
+  const info = await b.readMemQr(text);
+  assert.equal(info.id, file.id);
+  assert.equal(info.tg, 111);
+  assert.equal(info.name, 'Utente A');
+  assert.equal(info.expired, false);
+  assert.equal(info.pair, 'a1b2c3d4e5f60718');
+  // chiave sbagliata: il file non si apre
+  const other = await a.sealMem('idea', n.id);
+  await assert.rejects(b.openMem(JSON.parse(JSON.stringify(file)), other.key), /non corrisponde/);
+  const got = await b.openMem(JSON.parse(JSON.stringify(file)), info.key, info.name);
+  assert.equal(got.label, 'Ricetta');
+  assert.equal(got.from, 'Utente A');
+  // B si fida di A con la chiave del QR, A di B con la risposta
+  assert.equal(b.isTrusted('tg:111'), false);
+  await b.trustContact('tg:111', info.publicJwk, info.name);
+  assert.equal(b.isTrusted('tg:111'), true);
+  assert.deepEqual(b.trustedList().map((t) => t.name), ['Utente A']);
+  const pubB = b.state.settings.identity.publicJwk;
+  await a.trustContact('tg:222', pubB, 'Utente B');
+  // da qui in poi invio diretto, cifrato per B
+  const direct = await a.sealTransfer('idea', n.id, { publicJwk: a.state.settings.contacts['tg:222'] });
+  assert.equal((await b.receiveTransfer(JSON.parse(JSON.stringify(direct)))).label, 'Ricetta');
+  // QR scaduto e QR di solo abbinamento
+  assert.equal((await b.readMemQr(await a.memQr({ exp: Date.now() - 1000, pair: 'ffffffffffffffff', tg: 111 }))).expired, true);
+  assert.equal((await b.readMemQr(await a.memQr({ exp, pair: 'ffffffffffffffff', tg: 111 }))).id, null);
+  assert.equal(await b.readMemQr('MEMENTO-T3:abc'), null);
+  // chiave cambiata: non si usa piu' finche' non si rifa' il QR
+  await a.markKeyChanged('tg:222');
+  assert.equal(a.isTrusted('tg:222'), false);
+  assert.equal(a.trustedList()[0].changed, true);
+  await a.trustContact('tg:222', pubB, 'Utente B');
+  assert.equal(a.isTrusted('tg:222'), true);
+  await a.untrust('tg:222');
+  assert.equal(a.isTrusted('tg:222'), false);
+  assert.equal(a.state.settings.contacts['tg:222'], undefined);
 });

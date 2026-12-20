@@ -217,7 +217,7 @@
         // Ricevere da un altro telefono: ogni elemento va nella sua sezione.
         G.share.push(
           ui.setRow({ icon: 'qr-code', label: tr('set_receive'), onClick: () => ui.receive() }),
-          ui.setRow({ icon: 'file-text', label: tr('transfer_open_file_btn'), sub: '.memento', onClick: () => ui.openTransferFile() }),
+          ui.setRow({ icon: 'file-text', label: tr('transfer_open_file_btn'), sub: '.mem', onClick: () => ui.openTransferFile() }),
         );
 
         // Sincronizzazione con Google Drive: solo se la build ha l'accesso a
@@ -611,6 +611,11 @@
       // per gli elementi arrivati e un controllo ogni 5 minuti ad app aperta.
       TG().check();
       TG().onReceived((got) => { const ui = window.MementoUI; if (ui && ui.announceReceived) ui.announceReceived(got); });
+      TG().onNotice((text, kind) => {
+        const ui = window.MementoUI;
+        if (!ui) return;
+        ui.toast(text, kind === 'scan' ? { action: tr('tg_scan'), onAction: () => ui.receive(), duration: 10000 } : { duration: 8000 });
+      });
       setInterval(() => { if (document.visibilityState === 'visible') tgAuto(backend.engine); }, 5 * 60 * 1000);
     }
     loadApp();

@@ -3107,7 +3107,26 @@
       const fromPhotoZx = async (file) => {
         await loadScript('/vendor/zxing.min.js');
         reader = reader || zxingReader();
-        foundZx(await reader.decodeFromImageUrl(URL.createObjectURL(file)));
+        const url = URL.createObjectURL(file);
+        try { foundZx(await reader.decodeFromImageUrl(url)); return; } catch (err) {
+          // zxing non legge alcuni QR perfetti (immagini salvate) e le foto
+          // molto grandi: si riprova con l'immagine rimpicciolita.
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+          const side = Math.max(img.naturalWidth, img.naturalHeight) || 1;
+          for (const target of [side * 0.5, side * 0.35, 1200, side * 0.75, 800]) {
+            const sc = Math.min(1.3, target / side);
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(img.naturalWidth * sc));
+            c.height = Math.max(1, Math.round(img.naturalHeight * sc));
+            const g = c.getContext('2d');
+            g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+            g.drawImage(img, 0, 0, c.width, c.height);
+            try { foundZx(await reader.decodeFromImageUrl(c.toDataURL('image/png'))); return; } catch (_) { /* scala successiva */ }
+          }
+          throw err;
+        }
       };
       // Senza poster Android mostra l'icona "play" finche' non arriva il primo
       // fotogramma: il video compare solo quando gira davvero.
@@ -3554,14 +3573,34 @@
       input.click();
     });
   }
-  async function saveTransferFile(envelope, label) {
-    const name = `${String(label || 'memento').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'memento'}.memento`;
-    const blob = new Blob([JSON.stringify(envelope)], { type: 'application/octet-stream' });
+  const safeName = (label) => String(label || 'memento').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'memento';
+  async function saveBlob(blob, name) {
     if (window.MementoShell && window.MementoShell.saveFile) { await window.MementoShell.saveFile(blob, name); return; }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  async function saveTransferFile(envelope, label) {
+    await saveBlob(new Blob([JSON.stringify(envelope)], { type: 'application/octet-stream' }), `${safeName(label)}.mem`);
+  }
+  // QR come immagine PNG (bianco e nero, con margine), da salvare o mandare.
+  async function saveQrImage(text, label) {
+    await loadScript('/vendor/qrcode.js');
+    const code = window.qrcode(0, 'L');
+    code.addData(text, 'Byte');
+    code.make();
+    const n = code.getModuleCount();
+    const cell = 10;
+    const size = (n + 8) * cell;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+    g.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (code.isDark(r, c)) g.fillRect((c + 4) * cell, (r + 4) * cell, cell, cell);
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+    await saveBlob(blob, `${safeName(label)}.png`);
   }
   const newPeerId = () => 'memento-' + [...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, '0')).join('');
   // Avviso dopo un arrivo: ogni elemento e' gia' nella sua sezione.
@@ -3636,6 +3675,9 @@
     document.querySelectorAll('.toast').forEach((t) => t.remove());
     const res = await scanCode();
     if (!res) return;
+    // QR di una persona (primo invio o solo abbinamento): file .mem e fiducia.
+    const mem = await engine.readMemQr(res.text).catch(() => null);
+    if (mem) { await memFlow(engine, mem); return; }
     const info = engine.readOneScanQr(res.text);
     if (!info) {
       // QR delle versioni precedenti (voce del Vault cifrata per questo telefono).
@@ -3701,15 +3743,49 @@
       if (!closed) cap.textContent = err && err.message && !/timeout|peer|Could not/i.test(err.message) ? err.message : tr('transfer_peer_off_file');
     }
   }
-  // Apre un file .memento ricevuto a distanza (con password) o delle versioni precedenti.
+  // QR inquadrato: si apre il .mem (da Telegram, dato da chi chiama o scelto a
+  // mano) e chi l'ha mostrato diventa persona fidata.
+  async function memFlow(engine, info, file) {
+    if (info.expired) { toast(tr('tg_qr_expired')); return; }
+    const TG = window.MementoTelegram;
+    try {
+      if (info.id) {
+        if (!file && TG && TG.connected()) { toast(tr('tg_loading')); file = await TG.findMem(info); }
+        if (!file) {
+          toast(tr('tg_pick_mem'));
+          const f = await pickTransferFile();
+          if (!f) return;
+          try { file = JSON.parse(await f.text()); } catch (_) { toast(tr('tg_mem_wrong')); return; }
+        }
+        if (!file || file.format !== 'memento-mem' || file.id !== info.id) { toast(tr('tg_mem_wrong')); return; }
+        document.querySelectorAll('.toast').forEach((t) => t.remove());
+        announceReceived(await engine.openMem(file, info.key, info.name));
+      }
+      if (TG) await TG.trustFromQr(engine, info);
+      else if (info.tg) await engine.trustContact(`tg:${info.tg}`, info.publicJwk, info.name);
+      if (!info.id) toast(tr('tg_trusted_now', { who: info.name }));
+    } catch (err) { toast(err.message); }
+  }
+  // Apre un file .mem ricevuto a distanza (con password o in attesa del QR)
+  // o .memento delle versioni precedenti.
   async function openTransferFileFlow() {
+    const file = await pickTransferFile();
+    if (file) await openTransferBlob(file);
+  }
+  async function openTransferBlob(file) {
     const engine = transferEngine();
     if (!engine) return;
-    const file = await pickTransferFile();
-    if (!file) return;
     let env;
     try { env = JSON.parse(await file.text()); } catch (_) { toast(tr('err_unexpected')); return; }
     try {
+      if (env && env.format === 'memento-mem') {
+        const res = await scanCode();
+        if (!res) return;
+        const info = await engine.readMemQr(res.text);
+        if (!info || !info.id) { toast(tr('tg_mem_wrong')); return; }
+        await memFlow(engine, info, env);
+        return;
+      }
       if (env && env.format === 'memento-transfer-pw') {
         const pw = await askValue(tr('transfer_file_password'), { type: 'password' });
         if (!pw) return;
@@ -4109,7 +4185,7 @@
         // Il foglio dei contatti sostituisce questo: si riapre a scelta fatta.
         tgPick.addEventListener('click', async () => {
           const role = form.role.value;
-          const c = await window.MementoTelegram.pickContact(window.MementoUI);
+          const c = await window.MementoTelegram.pickContact(window.MementoUI, tr('tg_trusted'), { onlyTrusted: true });
           if (!c) { openShare(entry); return; }
           const updated = await api(`/vault/${entry.id}/share`, { method: 'POST', body: JSON.stringify({ email: `tg:${c.id}`, role }) });
           toast(tr('share_added'));
@@ -6446,6 +6522,8 @@
     const subject = String((data && data.subject) || '').trim();
     const files = (data && data.files) || [];
     if (!text && !files.length) return;
+    // File di un passaggio (.mem, o .memento delle versioni precedenti).
+    if (files.length === 1 && !text && /\.mem(ento)?$/i.test(files[0].name || '')) { openTransferBlob(files[0]); return; }
     const urlMatch = text.match(/https?:\/\/[^\s<>"']+/i);
     const url = urlMatch ? urlMatch[0] : '';
     const body = el('<div class="share-in"></div>');
@@ -6515,7 +6593,7 @@
   const openItem = (type, id) => (type === 'idea' ? openNoteById(id) : render(UI_TYPE_VIEW[type] || 'today', { highlight: id }));
   const newReminder = () => render('reminders').then(() => { const b = document.getElementById('new-reminder'); if (b) b.click(); });
 
-  window.MementoUI = { setRow, setRows, receiveShared, announceReceived, clipSeconds, CLIP_KEY, icon: phIcon, cardCodePng, newNote, openNote: openNoteById, openItem, newReminder, receive: () => receiveFlow(), openTransferFile: () => openTransferFileFlow(), logoutBlock, el, esc, tr, toast, openModal, closeModal, render, sectionsBlock, totpBlock, loadScript, askConfirm, askValue, haptic, themeBlock, openQuickCapture, showQr, scanCode, isReady: () => !appRoot.classList.contains('hidden') };
+  window.MementoUI = { setRow, setRows, receiveShared, announceReceived, saveQrImage, clipSeconds, CLIP_KEY, icon: phIcon, cardCodePng, newNote, openNote: openNoteById, openItem, newReminder, receive: () => receiveFlow(), openTransferFile: () => openTransferFileFlow(), logoutBlock, el, esc, tr, toast, openModal, closeModal, render, sectionsBlock, totpBlock, loadScript, askConfirm, askValue, haptic, themeBlock, openQuickCapture, showQr, scanCode, isReady: () => !appRoot.classList.contains('hidden') };
 
   // Molti handler fanno "await api(...)" senza try/catch: senza questa rete di
   // sicurezza un errore restava solo in console e per l'utente non succedeva nulla.

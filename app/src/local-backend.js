@@ -194,6 +194,7 @@
     out.user = (a.user && a.user.username) ? a.user : (b.user || out.user);
     out.settings = { ...(b.settings || {}), ...(a.settings || {}) };
     out.settings.contacts = { ...((b.settings || {}).contacts || {}), ...((a.settings || {}).contacts || {}) };
+    out.settings.trusted = { ...((b.settings || {}).trusted || {}), ...((a.settings || {}).trusted || {}) };
     out.settings.leftShares = [...new Set([...((b.settings || {}).leftShares || []), ...((a.settings || {}).leftShares || [])])];
     const purgedKey = (p) => `${p.table}:${p.id}`;
     const purged = new Map();
@@ -989,6 +990,8 @@
         const tg = me.startsWith('tg:');
         if (tg ? !/^tg:\d+$/.test(who) : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)) fail(400, tg ? 'Contatto non valido' : 'Indirizzo email non valido');
         if (who === me) fail(400, tg ? 'Sei tu' : 'E\' il tuo indirizzo');
+        // Su Telegram solo con le persone fidate (chiave presa dal QR).
+        if (tg && !this.isTrusted(who)) fail(400, 'Non e\' una persona fidata');
         const role = body.role === 'writer' ? 'writer' : 'reader';
         if (!r.share) r.share = { id: [...MC.randomBytes(16)].map((b) => b.toString(16).padStart(2, '0')).join(''), owner: me, role: 'owner', members: [], key: MC.toB64(MC.randomBytes(32)), fileId: null, removed: [], pending: [] };
         const existing = r.share.members.find((m) => m.email === who);
@@ -1319,6 +1322,82 @@
         fail(400, 'File non riconosciuto');
       }
       return this.importTransfer(value.pkg, String(value.from || 'Memento').slice(0, 60));
+    }
+
+    // ---------------- File .mem e persone fidate ----------------
+    // Prima volta con una persona: l'elemento parte come file .mem cifrato con
+    // una chiave casuale, e la chiave sta solo nel QR mostrato da chi manda
+    // (30 minuti). Il QR porta anche la chiave pubblica di chi manda e un codice
+    // di abbinamento: chi lo inquadra diventa "persona fidata" nei due sensi e
+    // dalla volta dopo gli elementi vanno cifrati direttamente per lei.
+    async sealMem(typeOrList, id) {
+      const pkg = await this.pkgFor(typeOrList, id);
+      const plain = new TextEncoder().encode(JSON.stringify(pkg));
+      const packed = await deflate(plain);
+      const rawKey = MC.randomBytes(32);
+      const { iv, ct } = await MC.encryptBytes(await MC.importKey(MC.toB64(rawKey)), packed || plain);
+      const mid = [...MC.randomBytes(16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+      return { key: MC.toB64(rawKey), file: { format: 'memento-mem', v: 1, id: mid, from: this.identityLabel(), iv, ct, z: packed ? 1 : 0, items: pkg.items.length } };
+    }
+    async openMem(file, key, from) {
+      if (!file || file.format !== 'memento-mem') fail(400, 'File non riconosciuto');
+      let pkg;
+      try {
+        let bytes = await MC.decryptBytes(await MC.importKey(key), file.iv, file.ct);
+        if (file.z) bytes = await inflate(bytes);
+        pkg = JSON.parse(new TextDecoder().decode(bytes));
+      } catch (_) {
+        fail(400, 'Il file non corrisponde al QR');
+      }
+      return this.importTransfer(pkg, String(from || file.from || 'Memento').slice(0, 60));
+    }
+    // QR: MEMENTO-M1:<id file|->:<chiave|->:<scadenza>:<codice>:<id Telegram>:<chiave pubblica>:<nome>
+    async memQr({ id, key, exp, pair, tg }) {
+      if (!this.state.settings.identity) await this.ensureIdentity('');
+      const raw = await MC.publicJwkToRaw(this.state.settings.identity.publicJwk);
+      return `MEMENTO-M1:${id || '-'}:${key || '-'}:${Number(exp).toString(36)}:${pair}:${Number(tg) || 0}:${raw}:${encodeURIComponent(this.identityLabel())}`;
+    }
+    async readMemQr(text) {
+      const m = String(text || '').trim().match(/^MEMENTO-M1:([0-9a-f]{32}|-):([A-Za-z0-9+/=]{40,}|-):([0-9a-z]+):([0-9a-f]{8,32}):(\d+):([A-Za-z0-9+/=]+):([^:]*)$/);
+      if (!m) return null;
+      const exp = parseInt(m[3], 36);
+      return {
+        id: m[1] === '-' ? null : m[1], key: m[2] === '-' ? null : m[2], exp, expired: Date.now() > exp,
+        pair: m[4], tg: Number(m[5]) || 0, publicJwk: await MC.rawToPublicJwk(m[6]), name: (decodeURIComponent(m[7]) || 'Memento').slice(0, 60),
+      };
+    }
+    trustedList() {
+      return Object.entries(this.state.settings.trusted || {}).map(([who, t]) => ({ who, name: t.name, since: t.since, changed: !!t.changed }))
+        .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    }
+    isTrusted(who) {
+      const t = (this.state.settings.trusted || {})[String(who || '').toLowerCase()];
+      return !!(t && !t.changed);
+    }
+    async trustContact(who, publicJwk, name) {
+      const k = String(who || '').toLowerCase();
+      if (!k || !publicJwk) return;
+      const all = this.state.settings.trusted || {};
+      const old = all[k];
+      const same = old && !old.changed && JSON.stringify(old.publicJwk) === JSON.stringify(publicJwk);
+      all[k] = { name: String(name || (old && old.name) || '').slice(0, 60), since: same ? old.since : new Date().toISOString(), publicJwk };
+      this.state.settings.trusted = all;
+      await this.learnContact(k, publicJwk);
+      await this.save();
+    }
+    // Chiave arrivata senza QR, diversa da quella nota: non si usa piu'
+    // finche' non si rifa' il QR.
+    async markKeyChanged(who) {
+      const t = (this.state.settings.trusted || {})[String(who || '').toLowerCase()];
+      if (!t || t.changed) return;
+      t.changed = true;
+      await this.save();
+    }
+    async untrust(who) {
+      const k = String(who || '').toLowerCase();
+      if (this.state.settings.trusted) delete this.state.settings.trusted[k];
+      if (this.state.settings.contacts) delete this.state.settings.contacts[k];
+      await this.save();
     }
 
     // Voci ricevute che non sono piu' accessibili (condivisione tolta).
