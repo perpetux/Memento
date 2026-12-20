@@ -44,6 +44,13 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # tutte le prove (server e app, anche la parità delle rotte server ↔ "Sul telefono") prima di costruire l'APK
+      - name: Prove
+        working-directory: .
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
       - name: Dipendenze e cartella web
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
