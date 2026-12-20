@@ -3602,7 +3602,6 @@
     const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
     await saveBlob(blob, `${safeName(label)}.png`);
   }
-  const newPeerId = () => 'memento-' + [...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, '0')).join('');
   // Avviso dopo un arrivo: ogni elemento e' gia' nella sua sezione.
   function announceReceived(got) {
     const view = TYPE_TO_VIEW[got.type] || 'today';
@@ -3613,59 +3612,20 @@
     if (currentView === 'security') render('security');
   }
 
-  // Condividi: chi manda mostra un solo QR. Elemento piccolo: e' tutto nel QR.
-  // Elemento grande: il QR porta chiave e indirizzo, il contenuto parte quando
-  // l'altro telefono si collega. In entrambi i casi l'altro avvisa a cose fatte.
+  // Condividi (dal 2026-12-20 una sola strada per versione): Telegram nella
+  // versione GitHub, file .mem con password dove Telegram non c'e'
+  // (versione Play). Il QR con PeerJS non si usa piu' per mandare; chi riceve
+  // legge ancora i QR delle versioni precedenti.
   async function passItem(type, id, label) {
     const engine = transferEngine();
     if (!engine) return;
     closeModal();
-    if (!(await askPhoneName(engine))) return;
-    let sealed;
-    try { sealed = await engine.sealOneScan(type, id); } catch (err) { toast(err.message); return; }
-    const peerId = newPeerId();
-    const { text, inline } = engine.oneScanQrText(sealed, peerId);
-    let peer = null;
-    let closed = false;
-    const fileBtn = el(`<button type="button" class="btn btn-ghost">${esc(tr('transfer_send_file'))}</button>`);
-    fileBtn.addEventListener('click', async () => {
-      const pw = await askValue(tr('transfer_file_password'), { type: 'password' });
-      if (!pw) return;
-      try { await saveTransferFile(await engine.sealTransferFile(type, id, pw), label); } catch (err) { toast(err.message); }
-    });
-    const done = el(`<button type="button" class="btn btn-primary">${esc(tr('qr_done'))}</button>`);
-    done.addEventListener('click', closeModal);
-    // Telegram (versione GitHub): cifrato per il contatto scelto, anche lontano.
     const TG = window.MementoTelegram;
-    const tgBtn = TG && TG.available() ? el(`<button type="button" class="btn btn-ghost">${phIcon('paper-plane-tilt', 18)} Telegram</button>`) : null;
-    if (tgBtn) tgBtn.addEventListener('click', () => TG.shareFlow(window.MementoUI, engine, type, id, label));
-    const wrap = await showQr(label, text, inline ? '' : tr('transfer_waiting'), [tgBtn, fileBtn, done].filter(Boolean), {
-      onClose: () => { closed = true; if (peer) setTimeout(() => peer.destroy(), 800); },
-    });
-    const setStatus = (t) => { const p = wrap.querySelector('.qr-caption'); if (p) p.textContent = t; };
-    newPeer(peerId).then((p) => {
-      if (closed) { p.destroy(); return; }
-      peer = p;
-      p.on('connection', (conn) => {
-        conn.on('data', async (msg) => {
-          if (!msg || closed) return;
-          if (msg.t === 'hello' && msg.need) {
-            const n = Math.max(1, Math.ceil(sealed.ct.length / PEER_CHUNK));
-            conn.send({ t: 'begin', n });
-            for (let i = 0; i < n; i++) {
-              const dc = conn.dataChannel;
-              while (dc && dc.bufferedAmount > 1000000) await new Promise((r) => setTimeout(r, 40));
-              conn.send({ t: 'part', i, s: sealed.ct.slice(i * PEER_CHUNK, (i + 1) * PEER_CHUNK) });
-              setStatus(tr('transfer_sending_pct', { who: msg.who || '', pct: Math.round(((i + 1) / n) * 100) }));
-            }
-            conn.send({ t: 'end' });
-          } else if (msg.t === 'ok') {
-            closeModal();
-            toast(msg.who ? tr('transfer_sent', { who: msg.who }) : tr('transfer_sent_plain'));
-          }
-        });
-      });
-    }).catch(() => { if (!closed && !inline) setStatus(tr('transfer_peer_off_file')); });
+    if (TG && (await TG.check().catch(() => false))) { TG.shareFlow(window.MementoUI, engine, type, id, label); return; }
+    if (!(await askPhoneName(engine))) return;
+    const pw = await askValue(tr('transfer_file_password'), { type: 'password' });
+    if (!pw) return;
+    try { await saveTransferFile(await engine.sealTransferFile(type, id, pw), label); } catch (err) { toast(err.message); }
   }
 
   // Ricevi: si inquadra il QR di chi manda, e basta.
@@ -4155,6 +4115,7 @@
     function openShare(entry) {
       // Con Telegram le persone sono contatti (tg:<id>), scelti dall'elenco.
       const viaTg = !!(window.MementoBackend.shareViaTelegram && window.MementoTelegram);
+      if (viaTg && !window.MementoTelegram.connected()) { window.MementoTelegram.loginSheet(window.MementoUI, () => openShare(entry)); return; }
       const who = (x) => (viaTg ? window.MementoTelegram.label(x) : x);
       const wrap = el(`<div class="share-box"><div class="share-people"></div>
         <form class="share-add">${viaTg ? `<input type="hidden" name="email" /><button type="button" class="btn btn-ghost" data-tg-pick>${phIcon('address-book', 18)} ${esc(tr('tg_pick_contact'))}</button>` : `<input type="email" name="email" required placeholder="${esc(tr('share_email_placeholder'))}" autocomplete="email" />`}

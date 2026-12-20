@@ -159,16 +159,14 @@
       mode: 'local',
       engine: be,
       request: (path, opts) => be.request(path, opts),
-      // Condivisione di voci del vault: passa da Google Drive (versione Play)
-      // o da Telegram (versione GitHub, dopo l'accesso).
-      get canShare() { return !!((window.MementoNative && window.MementoNative.Sync.configured()) || (TG() && TG().connected())); },
-      // Persone delle condivisioni: contatti di Telegram invece delle email.
-      get shareViaTelegram() { return !!(TG() && TG().connected() && !(window.MementoNative && window.MementoNative.Sync.settings().on)); },
+      // Condivisione di voci del vault: solo Telegram (versione GitHub). Dal
+      // 2026-12-20 Drive non si usa piu' per condividere; nella versione Play
+      // il tasto non c'e'.
+      get canShare() { return !!(TG() && TG().available()); },
+      // Persone delle condivisioni: contatti di Telegram.
+      get shareViaTelegram() { return this.canShare; },
       syncNow() {
-        if (this.shareViaTelegram) { TG().syncShares(be).catch((e) => window.MementoUI.toast(e.message)); return; }
-        const N = window.MementoNative;
-        if (!N || !N.Sync.settings().on) { window.MementoUI.toast(tr('share_need_drive')); return; }
-        N.Sync.run(be).catch((e) => window.MementoUI.toast(e.message));
+        if (TG() && TG().connected()) TG().syncShares(be).catch((e) => window.MementoUI.toast(e.message));
       },
       // Schermata di sblocco: tasto impronta (e primo tentativo automatico).
       async offerBiometric(onUnlocked) {
@@ -215,8 +213,10 @@
         );
 
         // Ricevere da un altro telefono: ogni elemento va nella sua sezione.
+        // Con Telegram: QR delle persone fidate; senza (versione Play) solo il file .mem.
+        const tgOk = !!(TG() && await TG().check());
         G.share.push(
-          ui.setRow({ icon: 'qr-code', label: tr('set_receive'), onClick: () => ui.receive() }),
+          ...(tgOk ? [ui.setRow({ icon: 'qr-code', label: tr('set_receive'), onClick: () => ui.receive() })] : []),
           ui.setRow({ icon: 'file-text', label: tr('transfer_open_file_btn'), sub: '.mem', onClick: () => ui.openTransferFile() }),
         );
 
@@ -233,7 +233,7 @@
         }
 
         // Telegram: copia cifrata nel canale privato, contatti per condividere.
-        if (TG() && await TG().check()) {
+        if (tgOk) {
           G.data.push(ui.setRow({ icon: 'paper-plane-tilt', label: 'Telegram', value: TG().statusValue(), page: { key: 'telegram', node: TG().block(ui, be) } }));
         }
 
@@ -537,7 +537,12 @@
     else if (what === 'oggi') ui.render('today');
     else if (what === 'apri' && a && b) ui.openItem(a, b);
     else if (what === 'carte') ui.render('cards');
-    else if (what === 'ricevi') { ui.render('security'); setTimeout(() => ui.receive(), 400); }
+    else if (what === 'ricevi') {
+      // Senza Telegram (versione Play) si apre solo la pagina: lì c'è «Apri un file».
+      ui.render('security');
+      const T = TG();
+      Promise.resolve(T ? T.check() : false).catch(() => false).then((ok) => { if (ok) setTimeout(() => ui.receive(), 400); });
+    }
     else if (what === 'carta' && a) location.hash = `#/cards/${a}`;
   }
   // "Condividi -> Memento" (ShareReceiverPlugin): l'evento dice solo che c'e'
