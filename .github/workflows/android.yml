@@ -68,7 +68,7 @@ jobs:
         run: |
           npx cap add android
           npx capacitor-assets generate --android \
-            --iconBackgroundColor '#141B33' --iconBackgroundColorDark '#141B33' \
+            --iconBackgroundColor '#EEE8DE' --iconBackgroundColorDark '#EEE8DE' \
             --splashBackgroundColor '#F2F3EE' --splashBackgroundColorDark '#141B33'
           # Permessi, indirizzi memento://, scorciatoie, widget, icona a tema,
           # MainActivity con l'aggancio per Google: tutto in uno script.
@@ -110,7 +110,7 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           IN=android/app/build/outputs/apk/release/app-release-unsigned.apk
-          "$BT/zipalign" -f -p 4 "$IN" aligned.apk
+          "$BT/zipalign" -f -P 16 4 "$IN" aligned.apk
           if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
             echo "$KS_B64" | base64 -d > release.p12
             "$BT/apksigner" sign --ks release.p12 --ks-type PKCS12 --ks-pass env:KS_PASS --out memento.apk aligned.apk

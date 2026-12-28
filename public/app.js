@@ -193,12 +193,14 @@
     await navigator.clipboard.writeText(String(text));
   }
 
-  function toast(msg, { action, onAction, duration } = {}) {
+  const M = window.MementoMotion;
+  function toast(msg, { action, onAction, duration, icon } = {}) {
     document.querySelectorAll('.toast').forEach((t) => t.remove());
     const box = document.createElement('div');
     box.className = 'toast';
     const text = document.createElement('span');
     text.textContent = msg;
+    if (icon) box.innerHTML = icon;
     box.appendChild(text);
     if (action && onAction) {
       const b = document.createElement('button');
@@ -223,7 +225,7 @@
   }
 
   // Conferma con un foglio dell'app al posto di confirm() del browser.
-  function askConfirm(message, { confirmLabel, danger = true } = {}) {
+  function askConfirm(message, { confirmLabel, danger = true, bin = false } = {}) {
     return new Promise((resolve) => {
       const wrap = el(`<div class="ask"><p class="ask-text"></p><div class="form-actions"><button type="button" class="btn btn-ghost" data-no></button><button type="button" class="btn ${danger ? 'btn-danger-solid' : 'btn-primary'}" data-yes></button></div></div>`);
       wrap.querySelector('.ask-text').textContent = message;
@@ -232,7 +234,13 @@
       let done = false;
       const finish = (v) => { if (done) return; done = true; closeModal(); resolve(v); };
       wrap.querySelector('[data-no]').addEventListener('click', () => finish(false));
-      wrap.querySelector('[data-yes]').addEventListener('click', () => finish(true));
+      const yes = wrap.querySelector('[data-yes]');
+      // Nel Cestino (si puo' ripristinare): le lettere ci finiscono dentro.
+      if (bin) M.bin(yes, confirmLabel || tr('btn_delete'));
+      yes.addEventListener('click', async () => {
+        if (bin) { yes.disabled = true; await M.toBin(yes); }
+        finish(true);
+      });
       openModal('', wrap, { onClose: () => { if (!done) { done = true; resolve(false); } } });
     });
   }
@@ -357,6 +365,7 @@
     document.body.appendChild(frag);
     activeModal = document.body.lastElementChild;
     activeModal._onClose = onClose;
+    document.body.classList.add('mv-back');
     attachSheetDrag(activeModal);
   }
 
@@ -364,6 +373,7 @@
     if (!activeModal) return false;
     const m = activeModal;
     activeModal = null;
+    document.body.classList.remove('mv-back');
     if (m._onClose) { try { m._onClose(); } catch (_) { /* nessuno */ } }
     // Uscita con movimento (foglio che scende / riquadro che svanisce).
     m.classList.add('closing');
@@ -607,6 +617,8 @@
     const username = document.getElementById('auth-username').value.trim();
     const password = document.getElementById('auth-password').value;
     const code = authCodeInput.value.trim();
+    if (authSubmit.getAttribute('aria-busy')) return;
+    M.busy(authSubmit);
     try {
       if (setupMode) {
         await api('/auth/setup', { method: 'POST', body: JSON.stringify({ username, password }) });
@@ -616,8 +628,10 @@
           body: JSON.stringify(code ? { username, password, code } : { username, password }),
         });
       }
+      M.idle(authSubmit);
       startApp();
     } catch (err) {
+      M.idle(authSubmit);
       // La password e' giusta ma manca il secondo fattore: mostriamo il campo
       // del codice invece di far ricominciare da capo.
       if (err.data && err.data.totpRequired) {
@@ -625,7 +639,7 @@
         authCodeInput.value = '';
         authCodeInput.focus();
         authSubmit.textContent = tr('auth_submit_verify');
-      }
+      } else M.fail(authSubmit, tr('btn_retry'));
       authError.textContent = err.message;
       authError.classList.remove('hidden');
     }
@@ -840,20 +854,32 @@
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', dark ? '#0F1013' : '#F2F3EE');
+    document.querySelectorAll('.mv-day').forEach((b) => b.set(dark));
     const SB = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar;
     if (SB) { try { SB.setStyle({ style: dark ? 'DARK' : 'LIGHT' }); SB.setBackgroundColor({ color: dark ? '#0F1013' : '#F2F3EE' }); } catch (_) { /* barra di sistema non disponibile */ } }
   }
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
   applyTheme();
   function themeBlock() {
-    return setRow({
-      icon: 'moon', label: tr('set_theme'),
-      seg: {
-        options: [['auto', tr('set_theme_auto')], ['light', tr('theme_light')], ['dark', tr('theme_dark')]],
-        value: localStorage.getItem(THEME_KEY) || 'auto',
-        onChange: (v) => { localStorage.setItem(THEME_KEY, v); applyTheme(); haptic(); },
-      },
-    });
+    const row = setRow({ icon: 'moon', label: tr('set_theme') });
+    const auto = el('<div class="seg set-seg"><button type="button"></button></div>');
+    const autoBtn = auto.firstChild;
+    autoBtn.textContent = tr('set_theme_auto');
+    const day = M.dayNight(tr('theme_dark'));
+    const isDark = () => document.documentElement.dataset.theme === 'dark';
+    const save = (v) => {
+      localStorage.setItem(THEME_KEY, v); applyTheme(); haptic(); paint();
+    };
+    const paint = () => {
+      const on = (localStorage.getItem(THEME_KEY) || 'auto') === 'auto';
+      autoBtn.classList.toggle('on', on); autoBtn.setAttribute('aria-pressed', String(on));
+      day.set(isDark());
+    };
+    autoBtn.addEventListener('click', () => save(autoBtn.classList.contains('on') ? (isDark() ? 'dark' : 'light') : 'auto'));
+    day.addEventListener('click', () => save(isDark() ? 'light' : 'dark'));
+    paint();
+    row.append(auto, day);
+    return row;
   }
 
   // Voci di configurazione separate da quelle d'uso quotidiano con un
@@ -890,6 +916,7 @@
   const tabbar = document.getElementById('tabbar');
   const sectionsSheet = document.getElementById('sections-sheet');
   const viewHost = document.getElementById('view-host');
+  M.elastic(viewHost);
   const viewTitle = document.getElementById('view-title');
   const headerDate = document.getElementById('header-date');
   let currentView = null;
@@ -977,7 +1004,26 @@
     row.appendChild(favTab(0));
     row.appendChild(favTab(1));
     const capture = el(`<button type="button" class="tab-capture">${phIcon('plus', 18)}</button>`);
+    // Pressione lunga: nota, scadenza o voce del Vault da qualunque sezione.
+    let capTimer = null, capFired = false;
+    capture._cancel = () => { clearTimeout(capTimer); };
+    capture.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return;
+      capFired = false; clearTimeout(capTimer);
+      capTimer = setTimeout(() => {
+        const items = ['ideas', 'reminders', 'vault'].filter((v) => !hiddenViews().has(v)).map((v) => ({
+          icon: lineIcon(v, 24), label: VIEW_LABELS[v],
+          run: () => render(v).then(() => { const b = document.getElementById(NEW_BUTTON[v]); if (b) b.click(); }),
+        }));
+        if (!items.length) return;
+        capFired = true; haptic(); closeSectionsSheet(); closeQuickCapture();
+        M.drops(capture, items);
+      }, 450);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => capture.addEventListener(ev, capture._cancel));
+    capture.addEventListener('contextmenu', (e) => e.preventDefault());
     capture.addEventListener('click', () => {
+      if (capFired) { capFired = false; return; }
       closeSectionsSheet();
       if (!quickCaptureEl.classList.contains('hidden')) { closeQuickCapture(); return; }
       if (!newInCurrentView()) openQuickCapture();
@@ -1036,7 +1082,7 @@
         d.active = true;
         tabbar.classList.add('dragging');
         try { tabbar.setPointerCapture(e.pointerId); } catch (_) { /* gia' rilasciato */ }
-        tabbar.querySelectorAll('.tab').forEach((t) => t._cancel && t._cancel());
+        tabbar.querySelectorAll('.tab, .tab-capture').forEach((t) => t._cancel && t._cancel());
         clearTimeout(sheetTimer);
         sectionsSheet.classList.remove('hidden', 'closing');
       }
@@ -2250,7 +2296,11 @@
       </div>`);
       const ta = row.querySelector('textarea');
       ta.value = c.text;
-      row.querySelector('input').addEventListener('change', (e) => { c.done = e.target.checked; if (c.done) haptic('light'); paintList(); });
+      row.querySelector('input').addEventListener('change', (e) => { c.done = e.target.checked;
+        if (!c.done) { paintList(); return; }
+        haptic('light');
+        M.strikeField(row, ta).then(() => { if (row.isConnected) paintList(); });
+      });
       ta.addEventListener('input', () => { c.text = ta.value.replace(/\n/g, ' '); autosize(ta); });
       ta.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
@@ -2349,7 +2399,7 @@
       else { const first = listEl.querySelector('textarea'); if (first) first.focus(); }
     });
     bodyEl.addEventListener('input', () => { st.body = bodyEl.value; autosize(bodyEl); });
-    pinBtn.addEventListener('click', () => { st.pinned = !st.pinned; if (st.pinned) st.archived = false; paintPin(); paintBar(); });
+    pinBtn.addEventListener('click', () => { st.pinned = !st.pinned; if (st.pinned) st.archived = false; paintPin(); M.pin(pinBtn, st.pinned); paintBar(); });
     listBtn.addEventListener('click', toggleList);
     ed.querySelector('[data-color]').addEventListener('click', (e) => {
       openNotePopover(e.currentTarget, noteColorPicker(st.color, (c) => { st.color = c; paintColor(); }));
@@ -2508,9 +2558,9 @@
         haptic('light');
         const checklist = items.map((x, j) => (j === i ? { ...x, done: true } : x));
         try {
-          await api(`/ideas/${n.id}`, { method: 'PUT', body: JSON.stringify({ checklist }) });
+          await Promise.all([api(`/ideas/${n.id}`, { method: 'PUT', body: JSON.stringify({ checklist }) }), M.strike(row.querySelector('span'))]);
           onUpdate({ ...n, checklist });
-        } catch (err) { toast(err.message); }
+        } catch (err) { toast(err.message); onUpdate(n); }
       });
       list.appendChild(row);
     });
@@ -2524,6 +2574,10 @@
       try {
         await api(`/ideas/${n.id}`, { method: 'PUT', body: JSON.stringify(fields) });
         const prev = { archived: !!n.archived, pinned: !!n.pinned, color: n.color || '' };
+        if ('pinned' in fields && !('archived' in fields)) {
+          pin.innerHTML = phIcon(fields.pinned ? 'push-pin-fill' : 'push-pin', 18);
+          await M.pin(pin, fields.pinned);
+        }
         onUpdate({ ...n, ...fields });
         if (undoMsg) {
           undoToast(undoMsg, async () => {
@@ -2898,7 +2952,7 @@
         if (highlightId && String(p.id) === highlightId) card.classList.add('card-highlight');
         card.querySelector('.project-card-main').addEventListener('click', () => renderProject(p));
         card.querySelector('.project-card-del').addEventListener('click', async () => {
-          if (!(await askConfirm(tr('confirm_delete_project')))) return;
+          if (!(await askConfirm(tr('confirm_delete_project'), { bin: true }))) return;
           await api(`/projects/${p.id}`, { method: 'DELETE' });
           const idx = projects.findIndex((x) => x.id === p.id);
           if (idx !== -1) projects.splice(idx, 1);
@@ -2965,8 +3019,13 @@
           `);
           row.querySelector('input').addEventListener('change', async (e) => {
             const updatedChecklist = p.checklist.map((c, j) => (j === idx ? { ...c, done: e.target.checked } : c));
-            const updated = await api(`/projects/${p.id}`, { method: 'PUT', body: JSON.stringify({ checklist: updatedChecklist }) });
-            applyUpdate(updated);
+            try {
+              const [updated] = await Promise.all([
+                api(`/projects/${p.id}`, { method: 'PUT', body: JSON.stringify({ checklist: updatedChecklist }) }),
+                e.target.checked ? M.strike(row.querySelector('span')) : null,
+              ]);
+              applyUpdate(updated);
+            } catch (err) { toast(err.message); applyUpdate(p); }
           });
           itemsEl.appendChild(row);
         });
@@ -3006,7 +3065,7 @@
       const passP = passButton('project', p.id, p.title);
       if (passP) panel.querySelector('[data-link]').after(passP);
       panel.querySelector('[data-del]').addEventListener('click', async () => {
-        if (!(await askConfirm(tr('confirm_delete_project')))) return;
+        if (!(await askConfirm(tr('confirm_delete_project'), { bin: true }))) return;
         await api(`/projects/${p.id}`, { method: 'DELETE' });
         const idx = projects.findIndex((x) => x.id === p.id);
         if (idx !== -1) projects.splice(idx, 1);
@@ -3807,7 +3866,7 @@
     const list = [...selection.values()];
     // La barra sta sopra a tutto: durante la conferma si nasconde.
     if (selBar) selBar.classList.add('hidden');
-    const ok = await askConfirm(list.length === 1 ? tr('sel_confirm_delete_one') : tr('sel_confirm_delete', { n: list.length }));
+    const ok = await askConfirm(list.length === 1 ? tr('sel_confirm_delete_one') : tr('sel_confirm_delete', { n: list.length }), { bin: true });
     if (selBar) selBar.classList.remove('hidden');
     if (!ok) return;
     clearSelection();
@@ -3982,10 +4041,10 @@
         return revealWithFingerprint(entry.id);
       }
     }
-    async function copyText(text) {
+    async function copyText(text, btn) {
       try {
         await copySecret(text);
-        toast(tr('toast_copied'));
+        if (!M.copied(btn, tr('toast_copied'))) toast(tr('toast_copied'));
       } catch (_) {
         toast(tr('err_copy_failed'));
       }
@@ -4036,13 +4095,13 @@
             try { valueEl.textContent = (await load()) || tr('vault_empty_value'); } catch (err) { toast(err.message); return; }
             valueEl.dataset.open = '1'; eye.innerHTML = iconaLinea('occhio-off');
           });
-          copy.addEventListener('click', async () => { try { copyText(await load()); } catch (err) { toast(err.message); } });
+          copy.addEventListener('click', async () => { try { copyText(await load(), copy); } catch (err) { toast(err.message); } });
           acts.append(eye, copy);
         } else {
           valueEl.textContent = value || '—';
           if (value) {
             const copy = el(`<button type="button" class="sq-btn" title="${esc(tr('btn_copy'))}">${ICON_COPY}</button>`);
-            copy.addEventListener('click', () => copyText(value));
+            copy.addEventListener('click', () => copyText(value, copy));
             acts.append(copy);
           }
         }
@@ -4091,7 +4150,7 @@
       }
       if (actions.querySelector('[data-link]')) actions.querySelector('[data-link]').addEventListener('click', () => { closeModal(); openLinkToDossierModal('vault', entry.id, entry.site); });
       actions.querySelector('[data-del]').addEventListener('click', async () => {
-        if (!(await askConfirm(received ? tr('share_leave_confirm') : tr('confirm_delete_vault_entry')))) return;
+        if (!(await askConfirm(received ? tr('share_leave_confirm') : tr('confirm_delete_vault_entry'), { bin: !received }))) return;
         await api(`/vault/${entry.id}`, { method: 'DELETE' });
         closeModal(); toast(tr('toast_vault_deleted')); render('vault');
       });
@@ -4211,7 +4270,7 @@
           const copy = el(`<button type="button" class="sq-btn" title="${esc(tr('btn_copy'))}" aria-label="${esc(tr('btn_copy'))}">${ICON_COPY}</button>`);
           copy.addEventListener('click', async (e) => {
             e.stopPropagation();
-            try { copyText((await revealFull(entry)).password || ''); } catch (err) { toast(err.message); }
+            try { copyText((await revealFull(entry)).password || '', copy); } catch (err) { toast(err.message); }
           });
           right.appendChild(copy);
         }
@@ -4671,7 +4730,7 @@
       copyBtn.innerHTML = phIcon('copy', 20);
       copyBtn.setAttribute('aria-label', tr('btn_copy'));
       copyBtn.title = tr('btn_copy');
-      copyBtn.addEventListener('click', async () => { try { await navigator.clipboard.writeText(card.number); toast(tr('toast_copied')); haptic(); } catch (_) { /* niente appunti */ } });
+      copyBtn.addEventListener('click', async () => { try { await navigator.clipboard.writeText(card.number); if (!M.copied(copyBtn, tr('toast_copied'))) toast(tr('toast_copied')); haptic(); } catch (_) { /* niente appunti */ } });
       const paintNum = () => {
         numRow.classList.toggle('hidden', !shown);
         copyBtn.classList.toggle('hidden', !shown || !grouped);
@@ -4896,7 +4955,7 @@
       };
       page.querySelector('[data-photos]').addEventListener('click', openPhotos);
       page.querySelector('[data-del]').addEventListener('click', async () => {
-        if (!(await askConfirm(tr('confirm_delete_card')))) return;
+        if (!(await askConfirm(tr('confirm_delete_card'), { bin: true }))) return;
         await api(`/cards/${card.id}`, { method: 'DELETE' });
         toast(tr('toast_card_deleted')); render('cards');
       });
@@ -5535,7 +5594,7 @@
         openModal(tr('modal_edit_document'), form);
       });
       row.querySelector('[data-del]').addEventListener('click', async () => {
-        if (!(await askConfirm(tr('confirm_delete_document')))) return;
+        if (!(await askConfirm(tr('confirm_delete_document'), { bin: true }))) return;
         await api(`/drive/${d.id}`, { method: 'DELETE' });
         toast(tr('toast_document_deleted')); render('drive');
       });
@@ -5677,7 +5736,7 @@
       const passF = passButton('dossier', d.id, d.title);
       if (passF) head.querySelector('[data-edit]').before(passF);
       head.querySelector('[data-del]').addEventListener('click', async () => {
-        if (!(await askConfirm(tr('confirm_delete_dossier')))) return;
+        if (!(await askConfirm(tr('confirm_delete_dossier'), { bin: true }))) return;
         await api(`/dossiers/${d.id}`, { method: 'DELETE' });
         toast(tr('toast_dossier_deleted')); render('dossiers');
       });
@@ -5817,10 +5876,14 @@
         await api(`/trash/${item.type}/${item.id}/restore`, { method: 'POST' });
         toast(tr('toast_restored')); render('trash');
       });
-      row.querySelector('[data-purge]').addEventListener('click', async () => {
-        if (!(await askConfirm(tr('confirm_purge')))) return;
+      // Non si torna indietro: si tiene premuto. Un tocco (o la tastiera) chiede conferma.
+      const purge = async () => {
         await api(`/trash/${item.type}/${item.id}`, { method: 'DELETE' });
         toast(tr('toast_purged')); render('trash');
+      };
+      M.hold(row.querySelector('[data-purge]'), {
+        onDone: () => { haptic('medium'); purge().catch((e) => toast(e.message)); },
+        onTap: async () => { if (await askConfirm(tr('confirm_purge'))) purge().catch((e) => toast(e.message)); },
       });
       root.appendChild(row);
     });
@@ -6359,7 +6422,7 @@
                 try {
                   let full;
                   try { full = await api(`/vault/${r.id}/reveal`); } catch (err) { if (!(err.data && err.data.webauthnRequired)) throw err; full = await revealWithFingerprint(r.id); }
-                  await copySecret(full.password || ''); haptic(); toast(tr('toast_copied'));
+                  await copySecret(full.password || ''); haptic(); if (!M.copied(copy, tr('toast_copied'))) toast(tr('toast_copied'));
                 } catch (err) { toast(err.message); }
               });
               item.appendChild(copy);

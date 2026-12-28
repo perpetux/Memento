@@ -175,19 +175,20 @@
         const form = document.getElementById('auth-form');
         if (form.querySelector('[data-bio-unlock]')) return;
         const btn = document.createElement('button');
-        btn.type = 'button'; btn.className = 'btn btn-block'; btn.dataset.bioUnlock = '1';
-        btn.textContent = tr('bio_unlock_btn');
+        btn.type = 'button'; btn.dataset.bioUnlock = '1';
         const tryUnlock = async () => {
           // Se l'impronta e' riconosciuta ma la chiave non si legge, lo si dice
           // (prima non succedeva nulla); resta comunque la password.
-          try { if (await N.Bio.unlock(be)) { btn.remove(); afterChanges(this, be); onUnlocked(); } } catch (e) {
+          try { return !!(await N.Bio.unlock(be)); } catch (e) {
             const err = document.getElementById('auth-error');
             if (err) { err.textContent = `${e.message}. ${tr('bio_read_hint')}`; err.classList.remove('hidden'); }
+            return false;
           }
         };
-        btn.addEventListener('click', tryUnlock);
         form.appendChild(btn);
-        tryUnlock();
+        // Si scorre per aprire; il lucchetto si apre solo se l'impronta e' giusta.
+        const lock = window.MementoMotion.slider(btn, tr('bio_unlock_btn'), tryUnlock, () => { btn.remove(); afterChanges(this, be); onUnlocked(); });
+        lock.open();
       },
       async fileUrl(url) {
         const m = url.match(/\/api\/drive\/([^/]+)\/(view|download)/);

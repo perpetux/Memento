@@ -716,7 +716,7 @@
     ui.toast(tr('tg_sending'));
     try {
       const r = await sendItem(engine, type, id, what, c.id);
-      if (r.direct) { ui.toast(tr('tg_sent', { who: r.name }), { duration: 6000 }); return; }
+      if (r.direct) { ui.toast(tr('tg_sent', { who: r.name }), { duration: 6000, icon: window.MementoMotion.PLANE }); return; }
       document.querySelectorAll('.toast').forEach((t) => t.remove());
       await showPairQr(ui, r, r.name);
     } catch (e) { ui.toast(e.message); }
