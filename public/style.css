@@ -1440,6 +1440,10 @@ img.preview-media { object-fit: contain; background: #0a0a0a; }
 
 /* Aggiornamento dell'app */
 .update-version { font-weight: 700; font-size: 1.05rem; margin: 0 0 14px; }
+.upd-ic { width: 20px; height: 20px; margin-right: 8px; vertical-align: -4px; }
+.is-down .upd-fre { animation: upd-down 1.1s cubic-bezier(.4,0,.3,1) infinite; }
+@keyframes upd-down { 0% { transform: translateY(-7px); opacity: 0; } 35%, 65% { transform: none; opacity: 1; } 100% { transform: translateY(5px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .is-down .upd-fre { animation: none; } }
 .update-bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; margin-bottom: 14px; }
 .update-bar > span { display: block; height: 100%; width: 0; background: var(--coral); transition: width .2s; }
 

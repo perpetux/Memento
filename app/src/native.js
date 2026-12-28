@@ -666,6 +666,8 @@
     }
     return 0;
   };
+  // Freccia che scende nel vassoio finche' si scarica; alla fine il ✓ di MementoMotion.
+  const ARROW = '<svg class="upd-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="upd-fre"><path d="M12 4v11M7 10l5 5 5-5"/></g><path d="M5 20h14"/></svg>';
   const Update = {
     // Solo nella versione GitHub: sul Play Store aggiorna Google Play.
     available: () => CANALE === 'github' && !!plugin('ApkUpdater'),
@@ -708,23 +710,26 @@
         <p class="update-version">${esc(tr('update_version', { v: rel.version }))}${esc(mb)}</p>
         <div class="update-bar hidden"><span></span></div>
         <div class="form-actions"><button type="button" class="btn btn-ghost" data-later>${esc(tr('update_later'))}</button>
-        <button type="button" class="btn btn-primary" data-go>${esc(tr('update_install'))}</button></div></div>`);
+        <button type="button" class="btn btn-primary" data-go>${ARROW}<span>${esc(tr('update_install'))}</span></button></div></div>`);
       const bar = body.querySelector('.update-bar');
       const go = body.querySelector('[data-go]');
+      const label = (t) => { go.querySelector('span').textContent = t; };
       body.querySelector('[data-later]').addEventListener('click', () => {
         setPref(UPDATE_KEY, { later: rel.version, at: Date.now() });
         ui.closeModal();
       });
       go.addEventListener('click', async () => {
-        go.disabled = true;
+        go.disabled = true; go.classList.add('is-down');
         bar.classList.remove('hidden');
         try {
-          await Update.install(rel, (p) => { bar.firstElementChild.style.width = `${p}%`; go.textContent = `${p}%`; });
+          await Update.install(rel, (p) => { bar.firstElementChild.style.width = `${p}%`; label(`${p}%`); });
+          go.classList.remove('is-down');
+          if (window.MementoMotion) { go.innerHTML = window.MementoMotion.CHECK; await new Promise((ok) => setTimeout(ok, 700)); }
           ui.closeModal();
         } catch (e) {
           ui.toast(e.message);
-          go.disabled = false;
-          go.textContent = e.needPermission ? tr('update_retry') : tr('update_install');
+          go.disabled = false; go.classList.remove('is-down');
+          label(e.needPermission ? tr('update_retry') : tr('update_install'));
           bar.classList.add('hidden');
         }
       });
