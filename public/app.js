@@ -774,6 +774,14 @@
     markActiveNav(currentView);
   }
   // Griglia delle sezioni per scegliere cosa mettere in un posto.
+  // Il dito che si alza dopo una pressione lunga cade sul velo del foglio
+  // appena aperto: quel click lo chiuderebbe.
+  function swallowRelease() {
+    const eat = (e) => { e.preventDefault(); e.stopPropagation(); };
+    document.addEventListener('click', eat, true);
+    const done = () => setTimeout(() => document.removeEventListener('click', eat, true), 120);
+    ['pointerup', 'pointercancel'].forEach((ev) => document.addEventListener(ev, done, { capture: true, once: true }));
+  }
   function pickTabFav(slot, onDone) {
     const favs = tabFavs();
     const grid = el('<div class="fav-grid"></div>');
@@ -982,7 +990,7 @@
       let fired = false;
       const cancel = () => { clearTimeout(timer); timer = null; };
       a._cancel = cancel;
-      a.addEventListener('pointerdown', () => { fired = false; timer = setTimeout(() => { fired = true; haptic(); pickTabFav(i); }, 550); });
+      a.addEventListener('pointerdown', () => { fired = false; timer = setTimeout(() => { fired = true; haptic(); swallowRelease(); pickTabFav(i); }, 550); });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => a.addEventListener(ev, cancel));
       a.addEventListener('click', (e) => { if (fired) { e.preventDefault(); fired = false; } });
       a.addEventListener('contextmenu', (e) => e.preventDefault());

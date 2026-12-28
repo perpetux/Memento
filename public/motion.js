@@ -243,5 +243,28 @@
     return b;
   }
 
+  // Pressione: cio' che si tocca cede sotto il dito e torna su al rilascio,
+  // anche con un tocco velocissimo. Usa "scale", che non tocca i transform.
+  // Uno scorrimento lo annulla (pointercancel).
+  const PRESS = 'button, a[href], [role="button"]';
+  let held = null;
+  function release() {
+    if (!held) return;
+    const { node, to, t0, down } = held; held = null;
+    setTimeout(() => { down.cancel(); anim(node, [{ scale: to }, { scale: '1.015', offset: 0.6 }, { scale: '1' }], 220); }, Math.max(0, 80 - (Date.now() - t0)));
+  }
+  document.addEventListener('pointerdown', (e) => {
+    release();
+    if (e.button > 0 || still() || !e.target.closest) return;
+    const node = e.target.closest(PRESS);
+    if (!node || node.disabled || node.closest('.mv-slide, .mv-hold, .mv-drops, .mv-day')) return;
+    const w = node.offsetWidth, to = String(w > 220 ? 0.98 : w > 110 ? 0.965 : 0.92);
+    held = { node, to, t0: Date.now(), down: node.animate([{ scale: '1' }, { scale: to }], { duration: 90, easing: 'ease-out', fill: 'forwards' }) };
+  }, true);
+  ['pointerup', 'pointercancel'].forEach((ev) => document.addEventListener(ev, release, true));
+
+  // Tenere premuto un link o un'immagine non li "stacca" con il loro indirizzo.
+  document.addEventListener('dragstart', (e) => { if (e.target.closest && e.target.closest('a, img')) e.preventDefault(); });
+
   window.MementoMotion = { copied, announce, pin, strike, strikeField, shake, busy, idle, fail, bin, toBin, hold, slider, drops, elastic, dayNight, PLANE, CHECK };
 }());
