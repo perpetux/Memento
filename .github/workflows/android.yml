@@ -69,7 +69,7 @@ jobs:
           npx cap add android
           npx capacitor-assets generate --android \
             --iconBackgroundColor '#EEE8DE' --iconBackgroundColorDark '#EEE8DE' \
-            --splashBackgroundColor '#F2F3EE' --splashBackgroundColorDark '#141B33'
+            --splashBackgroundColor '#F7F3EC' --splashBackgroundColorDark '#181512'
           # Permessi, indirizzi memento://, scorciatoie, widget, icona a tema,
           # MainActivity con l'aggancio per Google: tutto in uno script.
           node scripts/patch-android.js

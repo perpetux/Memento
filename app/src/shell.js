@@ -432,7 +432,7 @@
       const screen = h(`
         <div class="auth-screen mode-screen">
           <div class="mode-card">
-            <img src="/icon-192.png" width="64" height="64" alt="" class="mode-logo" />
+            <i class="logo-fig mode-logo"></i>
             <h1>Memento</h1>
             <button type="button" class="mode-tile mode-tile-local" data-mode="local">
               <b>${esc(tr('app_mode_local'))}</b>

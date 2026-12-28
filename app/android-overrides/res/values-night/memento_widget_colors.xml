@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="w_bg">#0F1013</color>
-    <color name="w_card">#18191E</color>
-    <color name="w_text">#EDEEEA</color>
-    <color name="w_text2">#A6A9A1</color>
-    <color name="w_accent">#9AB0FF</color>
-    <color name="w_coral">#FF6B4A</color>
-    <color name="w_on_coral">#141B33</color>
-    <color name="w_line">#33353D</color>
-    <color name="nk_default">#18191E</color>
+    <color name="w_bg">#181512</color>
+    <color name="w_card">#24201B</color>
+    <color name="w_text">#F7F3EC</color>
+    <color name="w_text2">#B0A696</color>
+    <color name="w_accent">#FF8292</color>
+    <color name="w_coral">#C81E3A</color>
+    <color name="w_on_coral">#FFFFFF</color>
+    <color name="w_line">#443C33</color>
+    <color name="nk_default">#24201B</color>
     <color name="nk_coral">#5A2C24</color>
     <color name="nk_orange">#563818</color>
     <color name="nk_yellow">#4C4318</color>

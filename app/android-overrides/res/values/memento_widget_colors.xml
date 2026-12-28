@@ -2,14 +2,14 @@
 <!-- Colori dei widget Note e Impegni (tema chiaro; lo scuro e' in values-night).
      Le tinte delle note sono le stesse dell'app. -->
 <resources>
-    <color name="w_bg">#F2F3EE</color>
-    <color name="w_card">#FFFFFF</color>
-    <color name="w_text">#121318</color>
-    <color name="w_text2">#5C5F58</color>
-    <color name="w_accent">#2448E0</color>
-    <color name="w_coral">#FF6B4A</color>
-    <color name="w_on_coral">#141B33</color>
-    <color name="w_line">#D9DCD2</color>
+    <color name="w_bg">#F7F3EC</color>
+    <color name="w_card">#FFFCF6</color>
+    <color name="w_text">#1F1C18</color>
+    <color name="w_text2">#6A6257</color>
+    <color name="w_accent">#B81A35</color>
+    <color name="w_coral">#C81E3A</color>
+    <color name="w_on_coral">#FFFFFF</color>
+    <color name="w_line">#DBD2C2</color>
     <color name="nk_default">#FFFFFF</color>
     <color name="nk_coral">#FAD4CC</color>
     <color name="nk_orange">#FBDFBF</color>

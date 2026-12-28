@@ -46,9 +46,9 @@
         <LinearLayout android:id="@+id/w_note" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:layout_marginEnd="6dp" android:orientation="vertical" android:gravity="center"
             android:background="@drawable/memento_widget_main" android:contentDescription="@string/shortcut_note">
-            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/mw_ic_plus" android:tint="#141B33" android:importantForAccessibility="no" />
+            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/mw_ic_plus" android:tint="#FFFFFF" android:importantForAccessibility="no" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widget_btn_note"
-                android:textColor="#141B33" android:textSize="11.5sp" android:textStyle="bold" android:maxLines="1" />
+                android:textColor="#FFFFFF" android:textSize="11.5sp" android:textStyle="bold" android:maxLines="1" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_task" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:layout_marginEnd="6dp" android:orientation="vertical" android:gravity="center"
@@ -99,9 +99,9 @@
         <LinearLayout android:id="@+id/w_f_open" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:layout_marginEnd="6dp" android:orientation="horizontal" android:gravity="center"
             android:background="@drawable/memento_widget_main">
-            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/mw_ic_ticket" android:tint="#141B33" android:importantForAccessibility="no" />
+            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:src="@drawable/mw_ic_ticket" android:tint="#FFFFFF" android:importantForAccessibility="no" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
-                android:text="@string/widget_btn_pass" android:textColor="#141B33" android:textSize="12sp" android:textStyle="bold" android:maxLines="1" />
+                android:text="@string/widget_btn_pass" android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:maxLines="1" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_f_status" android:layout_width="0dp" android:layout_height="match_parent"
             android:layout_weight="1" android:layout_marginEnd="6dp" android:orientation="horizontal" android:gravity="center"

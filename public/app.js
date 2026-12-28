@@ -853,10 +853,10 @@
     const dark = pref === 'dark' || (pref === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#0F1013' : '#F2F3EE');
+    if (meta) meta.setAttribute('content', dark ? '#181512' : '#F7F3EC');
     document.querySelectorAll('.mv-day').forEach((b) => b.set(dark));
     const SB = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar;
-    if (SB) { try { SB.setStyle({ style: dark ? 'DARK' : 'LIGHT' }); SB.setBackgroundColor({ color: dark ? '#0F1013' : '#F2F3EE' }); } catch (_) { /* barra di sistema non disponibile */ } }
+    if (SB) { try { SB.setStyle({ style: dark ? 'DARK' : 'LIGHT' }); SB.setBackgroundColor({ color: dark ? '#181512' : '#F7F3EC' }); } catch (_) { /* barra di sistema non disponibile */ } }
   }
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
   applyTheme();

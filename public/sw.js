@@ -3,7 +3,7 @@
 // l'app all'istante e renderla installabile, non per usare i dati offline
 // (idee, vault, ecc. servono comunque il server). Bump della versione per
 // invalidare la cache quando cambiano gli asset precaricati qui sotto.
-const CACHE_VERSION = 'v14';
+const CACHE_VERSION = 'v15';
 const CACHE_NAME = `memento-shell-${CACHE_VERSION}`;
 const SHELL_ASSETS = [
   '/',
@@ -21,6 +21,9 @@ const SHELL_ASSETS = [
   '/icon-192.png',
   '/icon-512.png',
   '/icon.svg',
+  '/figura.svg',
+  '/figura-notte.svg',
+  '/fonts/archivo-latin-wght-normal.woff2',
   '/offline.html',
 ];
 

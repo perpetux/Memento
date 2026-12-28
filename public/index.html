@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Memento</title>
-<meta name="theme-color" content="#F2F3EE" />
+<meta name="theme-color" content="#F7F3EC" />
 <meta name="description" content="Il tuo spazio personale: idee, progetti, password, documenti." />
 <!-- Aggiunta alla schermata home del telefono -->
 <link rel="manifest" href="/manifest.webmanifest" />
@@ -16,7 +16,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml" />
 <link rel="icon" href="/icon-64.png" type="image/png" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <script>
   // Tema prima del disegno della pagina: automatico (come il telefono), chiaro o scuro.
   (function () {
@@ -34,7 +34,7 @@
 <div id="lang-screen" class="auth-screen hidden">
   <div class="auth-card">
     <div class="nest-mark" aria-hidden="true">
-      <img src="/icon-192.png" width="72" height="72" alt="" />
+      <i class="logo-fig"></i>
     </div>
     <h1 data-i18n="lang_pick_title">Memento</h1>
     <p class="auth-sub" data-i18n="lang_pick_sub">Scegli la lingua — Choose your language</p>
@@ -49,7 +49,7 @@
 <div id="auth-screen" class="auth-screen hidden">
   <div class="auth-card">
     <div class="nest-mark" aria-hidden="true">
-      <img src="/icon-192.png" width="72" height="72" alt="" />
+      <i class="logo-fig"></i>
     </div>
     <h1 id="auth-title">Memento</h1>
     <p class="auth-sub" id="auth-sub"></p>
@@ -82,7 +82,7 @@
 <div id="app" class="app hidden">
   <nav id="sidebar" class="sidebar" data-i18n-aria-label="aria_sections" aria-label="Sezioni">
     <a class="sidebar-brand" href="#/today">
-      <img src="/icon.svg" width="34" height="34" alt="" />
+      <i class="logo-fig"></i>
       <span>Memento</span>
     </a>
     <div id="sidebar-nav" class="sidebar-nav"></div>
@@ -93,7 +93,7 @@
 
   <div class="main-col">
     <header class="app-header">
-      <a class="header-logo" href="#/today" data-i18n-aria-label="nav_today"><img src="/icon.svg" width="40" height="40" alt="Memento" /></a>
+      <a class="header-logo" href="#/today" data-i18n-aria-label="nav_today"><i class="logo-fig"></i></a>
       <div class="header-title">
         <span id="header-date" class="header-date"></span>
         <h1 id="view-title"></h1>
