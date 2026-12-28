@@ -696,6 +696,9 @@
     return t ? `<svg width="${size}" height="${size}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${t.line}</svg>` : '';
   }
 
+  // Lo stesso simbolo pieno, per la sezione aperta.
+  const fullIcon = (nome) => (PH[nome] ? `<svg class="full" width="24" height="24" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${PH[nome].fill}</svg>` : '');
+
   // Simboli d'interfaccia: stessa famiglia della barra in basso (Phosphor).
   // Peso "bold" per i tasti piccoli (fino a 20px), "regular" per i grandi,
   // cosi' il tratto resta simile a ogni dimensione.
@@ -970,7 +973,7 @@
     tabbar.style.removeProperty('--more-h');
     tabbar.classList.remove('expanded');
     const tab = (view, label) => {
-      const a = el(`<a class="tab" href="#/${view}" data-view="${view}">${lineIcon(view)}<span></span></a>`);
+      const a = el(`<a class="tab" href="#/${view}" data-view="${view}">${lineIcon(view).replace('<svg', '<svg class="line"')}${fullIcon(view)}<span></span></a>`);
       a.querySelector('span').textContent = label;
       return a;
     };
@@ -1118,6 +1121,18 @@
     tabbar.addEventListener('click', (e) => { if (eatClick) { e.preventDefault(); e.stopPropagation(); eatClick = false; } }, true);
   })();
 
+  // La riga sul bordo della barra va sopra la sezione aperta; se la sezione
+  // non ha un posto nella riga in basso si accende la maniglia.
+  function placeLine() {
+    const on = tabbar.querySelector('.tabbar-row .tab.active');
+    tabbar.classList.toggle('has-line', !!on);
+    if (!on || !on.offsetWidth) return;
+    const w = Math.min(46, on.offsetWidth * 0.62);
+    tabbar.style.setProperty('--line-w', `${w}px`);
+    tabbar.style.setProperty('--line-x', `${on.getBoundingClientRect().left - tabbar.getBoundingClientRect().left + (on.offsetWidth - w) / 2}px`);
+  }
+  window.addEventListener('resize', placeLine);
+
   function markActiveNav(view) {
     document.querySelectorAll('.nav-link[data-view], .tab[data-view], .sheet-tile[data-view]').forEach((n) => {
       const on = n.dataset.view === view;
@@ -1127,6 +1142,7 @@
     // Una sezione che non ha un posto nella riga in basso accende la maniglia.
     const grip = tabbar.querySelector('.tabbar-grip');
     if (grip) grip.classList.toggle('active', !tabbar.querySelector(`.tabbar-row .tab[data-view="${view}"]`));
+    placeLine();
   }
 
   function updateHeaderDate() {
