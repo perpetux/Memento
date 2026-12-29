@@ -323,6 +323,9 @@
   // ==================================================================
   const BIO_KEY = 'memento-bio';
   const BIO_SERVER = 'io.github.katergaris.memento';
+  // Senza questo valore il plugin chiude la richiesta al primo dito non
+  // riconosciuto. 5 e' il massimo che accetta: poi blocca Android stesso.
+  const BIO_TRIES = 5;
   const Bio = {
     settings: () => pref(BIO_KEY, { unlock: false, vault: false }),
     async available() {
@@ -334,7 +337,7 @@
       const NB = plugin('NativeBiometric');
       if (!NB) return true;
       try {
-        await NB.verifyIdentity({ title: 'Memento', reason, subtitle: reason, negativeButtonText: tr('btn_cancel') });
+        await NB.verifyIdentity({ title: 'Memento', reason, subtitle: reason, negativeButtonText: tr('btn_cancel'), maxAttempts: BIO_TRIES });
         return true;
       } catch (_) { return false; }
     },
@@ -379,7 +382,7 @@
         try {
           await NB.setCredentials({
             username: 'memento', password: raw, server: BIO_SERVER, accessControl: 2,
-            title: 'Memento', negativeButtonText: tr('btn_cancel'),
+            title: 'Memento', negativeButtonText: tr('btn_cancel'), maxAttempts: BIO_TRIES,
           });
           return 'secure';
         } catch (e) { errs.push(e); }
@@ -402,8 +405,9 @@
       const mode = await Bio.saveKey(engine);
       setPref(BIO_KEY, { ...Bio.settings(), mode });
     },
-    // Annullata dall'utente o dal sistema: si resta sulla password senza avvisi.
-    isCancel: (e) => ['10', '11', '13', '15', '16', '17'].includes(String(e && e.code)),
+    // Annullata dall'utente o dal sistema, o troppi tentativi (2 e 4): si resta
+    // sulla password senza avvisi, la chiave non c'entra.
+    isCancel: (e) => ['2', '4', '10', '11', '13', '15', '16', '17'].includes(String(e && e.code)),
     readError(e) {
       const detail = [e && e.code, e && e.message].filter(Boolean).join(' ');
       return new Error(tr('bio_read_failed') + (detail ? ` (${detail})` : ''));
@@ -415,7 +419,7 @@
         // Il plugin mostra da se' la richiesta dell'impronta.
         try {
           cred = await NB.getSecureCredentials({
-            server: BIO_SERVER, title: 'Memento', subtitle: tr('bio_unlock_reason'), negativeButtonText: tr('btn_cancel'),
+            server: BIO_SERVER, title: 'Memento', subtitle: tr('bio_unlock_reason'), negativeButtonText: tr('btn_cancel'), maxAttempts: BIO_TRIES,
           });
         } catch (e) {
           if (Bio.isCancel(e)) return false;
