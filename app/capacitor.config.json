@@ -9,6 +9,7 @@
     "androidScheme": "https"
   },
   "plugins": {
-    "CapacitorHttp": { "enabled": true }
+    "CapacitorHttp": { "enabled": true },
+    "LocalNotifications": { "smallIcon": "ic_stat_memento", "iconColor": "#C81E3A" }
   }
 }

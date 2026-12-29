@@ -1,0 +1,6 @@
+<!-- Icona delle notifiche: la Tasca in sagoma. Android usa solo la trasparenza e la colora da se'. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4.1 9.1L3.3 5A1.7 1.7 0 0 1 4.6 3L10.2 1.9A1.7 1.7 0 0 1 12 2.6A1.7 1.7 0 0 1 13.8 1.9L19.4 3A1.7 1.7 0 0 1 20.7 5L19.9 9.1H16.8V7.3A3 3 0 0 0 13.8 4.3H10.2A3 3 0 0 0 7.2 7.3V9.1Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M10.2 5.6H13.8A1.7 1.7 0 0 1 15.5 7.3V9.7C14.7 11.3 14 12.6 12 12.6S9.3 11.3 8.5 9.7V7.3A1.7 1.7 0 0 1 10.2 5.6Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M3.6 10.5H6.6C8.2 10.5 8.6 14 12 14S15.8 10.5 17.4 10.5H20.4A1.6 1.6 0 0 1 22 12.1V17A5 5 0 0 1 17 22H7A5 5 0 0 1 2 17V12.1A1.6 1.6 0 0 1 3.6 10.5Z"/>
+</vector>
