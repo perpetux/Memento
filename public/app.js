@@ -1119,9 +1119,26 @@
     tabbar.addEventListener('click', (e) => { if (eatClick) { e.preventDefault(); e.stopPropagation(); eatClick = false; } }, true);
   })();
 
+  // Cambiando sezione la collina non scorre: si abbassa dov'era mentre un'altra si alza sotto quella toccata.
+  function moveHill(nav, a) {
+    const da = parseFloat(nav.style.getPropertyValue('--col-x'));
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || isNaN(da) || Math.abs(a - da) < 20) return;
+    const alta = new DOMMatrix(getComputedStyle(nav, '::before').transform).d, via = document.createElement('i');
+    via.className = 'collina-via'; via.style.setProperty('--col-x', da + 'px'); nav.appendChild(via);
+    function muovi(el, x, h0, h1, tempo) {
+      return ['::before', '::after'].map(function (p) {
+        const t = 'translateX(' + (x - 65) + 'px) scaleY(';
+        return el.animate([{ transform: t + h0 + ')' }, { transform: t + h1 + ')' }], Object.assign({ pseudoElement: p }, tempo));
+      });
+    }
+    muovi(via, da, alta, 0, { duration: 130, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' })[1].onfinish = function () { via.remove(); };
+    (nav._hill || []).forEach(function (x) { x.cancel(); });
+    nav._hill = muovi(nav, a, 0, 1, { duration: 300, delay: 70, easing: 'cubic-bezier(.3,1.5,.5,1)', fill: 'backwards' });
+  }
+
   // Sezione aperta: il bordo della barra fa una collina con il nome sotto. Se
   // il nome toccherebbe il bordo dello schermo si spostano tutti e due.
-  function placeHill() {
+  function placeHill(change) {
     const on = tabbar.querySelector('.tabbar-row .tab.active');
     const had = tabbar.classList.contains('con-collina');
     tabbar.classList.toggle('con-collina', !!on);
@@ -1134,11 +1151,12 @@
     const x = Math.max(half, Math.min(tabbar.clientWidth - half, mid));
     on.style.setProperty('--col-dx', `${x - mid}px`);
     if (!had) tabbar.classList.add('ferma');
+    if (had && change === true) moveHill(tabbar, x);
     tabbar.style.setProperty('--col-x', `${x}px`);
     if (!had) { void tabbar.offsetWidth; tabbar.classList.remove('ferma'); }
   }
   window.addEventListener('resize', placeHill);
-  if (document.fonts) document.fonts.ready.then(placeHill);
+  if (document.fonts) document.fonts.ready.then(() => placeHill());
 
   function markActiveNav(view) {
     document.querySelectorAll('.nav-link[data-view], .tab[data-view], .sheet-tile[data-view]').forEach((n) => {
@@ -1149,7 +1167,7 @@
     // Una sezione che non ha un posto nella riga in basso accende la maniglia.
     const grip = tabbar.querySelector('.tabbar-grip');
     if (grip) grip.classList.toggle('active', !tabbar.querySelector(`.tabbar-row .tab[data-view="${view}"]`));
-    placeHill();
+    placeHill(true);
   }
 
   function updateHeaderDate() {
@@ -1469,10 +1487,18 @@
     if (!opts.fromHash && location.hash !== hash) {
       if (opts.replace) history.replaceState(null, '', hash); else history.pushState(null, '', hash);
     }
-    const wasToday = !currentView || currentView === 'today';
+    const prev = currentView;
+    const wasToday = !prev || prev === 'today';
     currentView = view;
     closeSectionsSheet();
-    if (wasToday !== (view === 'today')) buildNavigation();
+    // Solo senza Oggi tra i preferiti la barra cambia posti. Rifarla ferma i
+    // movimenti: i tasti nuovi partono dalla sezione di prima.
+    if (wasToday !== (view === 'today') && !tabFavs().includes('today')) {
+      buildNavigation();
+      const old = tabbar.querySelector(`.tabbar-row .tab[data-view="${prev}"]`);
+      if (old) old.classList.add('active');
+      void tabbar.offsetWidth;
+    }
     paintNewButton(view);
     // Una finestra rimasta aperta apparterrebbe alla sezione di prima
     // (succedeva con "indietro" o toccando la barra in basso).

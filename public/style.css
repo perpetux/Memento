@@ -385,14 +385,16 @@ input:focus, textarea:focus, select:focus {
   .tab svg { width: 24px; height: 29px; padding: 2.5px 0; }
   /* Sezione aperta: il bordo della barra fa una collina e il nome prende il posto dell'icona. */
   .tabbar { overflow-x: clip; }
-  .tabbar::before, .tabbar::after {
+  .tabbar::before, .tabbar::after, .tabbar > .collina-via::before, .tabbar > .collina-via::after {
     content: ""; position: absolute; left: 0; top: -17px; width: 130px; height: 17px; pointer-events: none; opacity: 0;
-    transform: translateX(calc(var(--col-x, 0px) - 65px)); transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .16s;
+    transform-origin: 50% 100%; transform: translateX(calc(var(--col-x, 0px) - 65px)); transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .16s;
   }
-  .tabbar::before { background: var(--bg); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 17'%3E%3Cpath d='M0 16.5C34 16.5 36 2 65 2S96 16.5 130 16.5V17H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 17'%3E%3Cpath d='M0 16.5C34 16.5 36 2 65 2S96 16.5 130 16.5V17H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+  .tabbar::before, .tabbar > .collina-via::before { background: var(--bg); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 17'%3E%3Cpath d='M0 16.5C34 16.5 36 2 65 2S96 16.5 130 16.5V17H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 17'%3E%3Cpath d='M0 16.5C34 16.5 36 2 65 2S96 16.5 130 16.5V17H0z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
   .tabbar.ferma::before, .tabbar.ferma::after { transition: none; }
-.tabbar::after { background: linear-gradient(90deg, var(--border-soft) 12%, var(--accent) 38%, var(--accent) 62%, var(--border-soft) 88%); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 17'%3E%3Cpath d='M0 16.5C34 16.5 36 2 65 2S96 16.5 130 16.5' fill='none' stroke='%23000' stroke-width='2.2'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 17'%3E%3Cpath d='M0 16.5C34 16.5 36 2 65 2S96 16.5 130 16.5' fill='none' stroke='%23000' stroke-width='2.2'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.tabbar::after, .tabbar > .collina-via::after { background: linear-gradient(90deg, var(--border-soft) 12%, var(--accent) 38%, var(--accent) 62%, var(--border-soft) 88%); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 17'%3E%3Cpath d='M0 16.5C34 16.5 36 2 65 2S96 16.5 130 16.5' fill='none' stroke='%23000' stroke-width='2.2'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 130 17'%3E%3Cpath d='M0 16.5C34 16.5 36 2 65 2S96 16.5 130 16.5' fill='none' stroke='%23000' stroke-width='2.2'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
   .tabbar.con-collina:not(.expanded, .dragging)::before, .tabbar.con-collina:not(.expanded, .dragging)::after { opacity: 1; }
+  .tabbar > .collina-via { position: absolute; inset: 0 auto auto 0; }
+  .tabbar > .collina-via::before, .tabbar > .collina-via::after { opacity: 1; transition: none; }
   .tab svg { transition: transform .32s cubic-bezier(.3,1.4,.5,1), opacity .16s; }
   .tab span {
     position: absolute; left: 50%; top: 50%; width: max-content; max-width: none; white-space: nowrap; pointer-events: none;
@@ -400,7 +402,7 @@ input:focus, textarea:focus, select:focus {
     transform: translate(calc(-50% + var(--col-dx, 0px)), calc(-50% + 26px)) scale(.7); transition: transform .32s cubic-bezier(.3,1.4,.5,1), opacity .16s;
   }
   .tab.active svg { opacity: 0; transform: translateY(-26px); }
-  .tab.active span { opacity: 1; transform: translate(calc(-50% + var(--col-dx, 0px)), calc(-50% - 6px)); }
+  .tab.active span { transition-delay: .05s; opacity: 1; transform: translate(calc(-50% + var(--col-dx, 0px)), calc(-50% - 6px)); }
   .tab-capture {
     justify-self: center; width: 50px; height: 50px; border-radius: 50%; border: none; cursor: pointer;
     background: var(--ink); color: var(--bg); display: flex; align-items: center; justify-content: center;
