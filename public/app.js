@@ -697,7 +697,6 @@
   }
 
   // Lo stesso simbolo pieno, per la sezione aperta.
-  const fullIcon = (nome) => (PH[nome] ? `<svg class="full" width="24" height="24" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${PH[nome].fill}</svg>` : '');
 
   // Simboli d'interfaccia: stessa famiglia della barra in basso (Phosphor).
   // Peso "bold" per i tasti piccoli (fino a 20px), "regular" per i grandi,
@@ -973,7 +972,7 @@
     tabbar.style.removeProperty('--more-h');
     tabbar.classList.remove('expanded');
     const tab = (view, label) => {
-      const a = el(`<a class="tab" href="#/${view}" data-view="${view}">${lineIcon(view).replace('<svg', '<svg class="line"')}${fullIcon(view)}<span></span></a>`);
+      const a = el(`<a class="tab" href="#/${view}" data-view="${view}">${lineIcon(view)}<span></span></a>`);
       a.querySelector('span').textContent = label;
       return a;
     };
@@ -1045,7 +1044,6 @@
     row.appendChild(favTab(3));
     if (!grid.children.length) grip.classList.add('hidden');
     tabbar.append(grip, more, row);
-    fitLabels(row, '.tab > span');
   }
 
   // Barra che si allunga verso l'alto: l'altezza della parte nascosta
@@ -1121,17 +1119,26 @@
     tabbar.addEventListener('click', (e) => { if (eatClick) { e.preventDefault(); e.stopPropagation(); eatClick = false; } }, true);
   })();
 
-  // La riga sul bordo della barra va sopra la sezione aperta; se la sezione
-  // non ha un posto nella riga in basso si accende la maniglia.
-  function placeLine() {
+  // Sezione aperta: il bordo della barra fa una collina con il nome sotto. Se
+  // il nome toccherebbe il bordo dello schermo si spostano tutti e due.
+  function placeHill() {
     const on = tabbar.querySelector('.tabbar-row .tab.active');
-    tabbar.classList.toggle('has-line', !!on);
+    const had = tabbar.classList.contains('con-collina');
+    tabbar.classList.toggle('con-collina', !!on);
     if (!on || !on.offsetWidth) return;
-    const w = Math.min(46, on.offsetWidth * 0.62);
-    tabbar.style.setProperty('--line-w', `${w}px`);
-    tabbar.style.setProperty('--line-x', `${on.getBoundingClientRect().left - tabbar.getBoundingClientRect().left + (on.offsetWidth - w) / 2}px`);
+    const name = on.querySelector('span');
+    name.style.fontSize = '';
+    if (name.offsetWidth > 110) name.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(name).fontSize) * 1100 / name.offsetWidth) / 10}px`;
+    const mid = on.offsetLeft + on.offsetWidth / 2;
+    const half = name.offsetWidth / 2 + 10;
+    const x = Math.max(half, Math.min(tabbar.clientWidth - half, mid));
+    on.style.setProperty('--col-dx', `${x - mid}px`);
+    if (!had) tabbar.classList.add('ferma');
+    tabbar.style.setProperty('--col-x', `${x}px`);
+    if (!had) { void tabbar.offsetWidth; tabbar.classList.remove('ferma'); }
   }
-  window.addEventListener('resize', placeLine);
+  window.addEventListener('resize', placeHill);
+  if (document.fonts) document.fonts.ready.then(placeHill);
 
   function markActiveNav(view) {
     document.querySelectorAll('.nav-link[data-view], .tab[data-view], .sheet-tile[data-view]').forEach((n) => {
@@ -1142,7 +1149,7 @@
     // Una sezione che non ha un posto nella riga in basso accende la maniglia.
     const grip = tabbar.querySelector('.tabbar-grip');
     if (grip) grip.classList.toggle('active', !tabbar.querySelector(`.tabbar-row .tab[data-view="${view}"]`));
-    placeLine();
+    placeHill();
   }
 
   function updateHeaderDate() {
